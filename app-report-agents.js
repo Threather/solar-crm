@@ -75,9 +75,10 @@ async function thirdPartyHtml(MONTHS){
     lost:set.filter(isClosedLost).length,disq:set.filter(isDisqualified).length,
     value:set.filter(won).reduce((a,l)=>a+(contract[l.id]??sale[l.id]??0),0),
     paid:set.reduce((a,l)=>a+(paid[l.id]||0),0)});
-  const cells=s=>`<td>${s.n}</td><td>${s.q}</td><td>${s.won}</td>
+  /* Closed-Lost on Staff and Non Staff too (client, 30 Nov 2026) */
+  const cells=s=>`<td>${s.n}</td><td>${s.q}</td><td>${s.won}</td><td>${s.lost}</td>
     <td class="nowrap">${repCash(s.value)}</td><td class="nowrap">${repCash(s.paid)}</td>`;
-  const head=`<th>Lead received</th><th>Qualified</th><th>Closed-Won</th><th>Contract value</th><th>Payment collection</th>`;
+  const head=`<th>Lead received</th><th>Qualified</th><th>Closed-Won</th><th>Closed-Lost</th><th>Contract value</th><th>Payment collection</th>`;
   const monthsOf=()=>MONTHS;
   const inM=(set,m)=>set.filter(l=>day(l).startsWith(m));
   const xl=set=>set.map(l=>({Ref:l.ref_id||'',Customer:l.customer_name||'',Sub:l.lead_sub_channel||'',Agent:l.agent_name||'',
