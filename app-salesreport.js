@@ -62,7 +62,8 @@ async function renderWonSheet(){
     payments:(pays||[]).filter(p=>p.lead_id===l.id),
     expected:(expd||[]).filter(p=>p.lead_id===l.id),
     contacts:contacts[l.id]||0}))
-    .sort((a,b)=>String(a.stage_entered_at||'').localeCompare(String(b.stage_entered_at||'')));
+    /* the same order as Leads > Won, same-day wins by ref (30 Nov 2026) */
+    .sort((a,b)=>String(a.stage_entered_at||'').localeCompare(String(b.stage_entered_at||''))||String(a.ref_id||'').localeCompare(String(b.ref_id||'')));
   srShell();
 }
 function srShell(){
