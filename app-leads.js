@@ -190,7 +190,11 @@ function scopeLeads(){
   if(LEADSCOPE==='all')return LEADS_;
   return LEADS_.filter(l=>!STAGES.find(s=>s.stage_code===l.stage_code)?.is_terminal);
 }
-function filteredLeads(){return colFiltered(toolbarLeads());}
+/* Won lists in the order the deals were won, the first win as row 1 and each
+   new win at the bottom (client, 30 Nov 2026). Sorted here so the table, its
+   pages and the export all read the same way round. */
+const wonSort=rows=>rows.slice().sort((a,b)=>String(a.stage_entered_at||'').localeCompare(String(b.stage_entered_at||''))||String(a.ref_id||'').localeCompare(String(b.ref_id||'')));
+function filteredLeads(){const r=colFiltered(toolbarLeads());return LEADSCOPE==='won'&&!mktOnly()?wonSort(r):r;}
 /* the toolbar's filters - dates, channel, created by, search. The heading lists
    count from these rows too, or "Has phone 72" sat over a table of 49 when
    dates were picked (21 Oct 2026). */
