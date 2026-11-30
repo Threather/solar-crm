@@ -1484,3 +1484,9 @@ tr.edcoff td:not(:first-child):not(:nth-child(2)){opacity:.4}
 /* team summary: name left, figures centred under their headings */
 .teamsum th:not(:first-child),.teamsum td:not(:first-child){text-align:center;width:16%}
 .teamsum tfoot td{font-weight:700}
+
+/* After-sale > After installation (30 Nov 2026) */
+.aitable td{vertical-align:top}
+.aitable textarea{min-width:170px;font-size:12px;padding:6px 8px}
+.aitable input[type=date]{min-width:130px}
+.aitable input.aiover{border-color:var(--warn);background:#fdf6e6;color:#7a5a12}

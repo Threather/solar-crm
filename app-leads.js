@@ -1110,7 +1110,7 @@ function siteBox(l,canSite,first,isAdmin){
         <div style="grid-column:1/-1"><label>Site notes</label><textarea id="d-sitenotes" rows="2" placeholder="Access, materials, anything the crew needs to know…" ${canSite?'':'disabled'}>${esc(l.site_notes||'')}</textarea></div>
         <div style="grid-column:1/-1" id="d-off" data-lead="${l.id}">${offKick(l.id)}</div>
       </div>
-    </div>`+serviceBox(l,canSite)+`</div>`;
+    </div></div>`;
 }
 /* After handover. The job is finished and the relationship is not: a system
    gets checked and cleaned every year, and whatever the customer raises

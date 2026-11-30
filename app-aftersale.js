@@ -11,6 +11,13 @@ let AS_CAUSES=['Installation issue','Sale error','Customer issue','Product issue
                  'Internal issue','Technical issue','Learn more'];
 const AS_STATUS=['Pending','Solved'];
 let ASROWS=[], ASFOUND=[], ASPICK=null, ASFILTER={q:''};
+/* two tabs, like the Calendar (client, 30 Nov 2026): the complaint cases, and
+   the yearly check-up / clean and notes of every finished installation, which
+   used to sit in the lead window */
+let ASTAB='rep', AIROWS=[], AIF={q:'',due:''};
+const asTabs=()=>`<div class="scope" style="margin-bottom:14px">
+  <button class="${ASTAB==='rep'?'on':''}" onclick="ASTAB='rep';renderAfterSale()">After-sale report</button>
+  <button class="${ASTAB==='inst'?'on':''}" onclick="ASTAB='inst';renderAfterSale()">After installation</button></div>`;
 /* heading filters (28 Oct 2026): one reader per column, ticks in ASHF */
 const asLeadMonth=r=>{const d=r.leads?.lead_date||r.leads?.created_at;return d?monthName(localDay(d).slice(0,7)):'Not recorded';};
 const AS_COLS={
@@ -27,6 +34,7 @@ async function renderAfterSale(){
   if(!['admin','sales','manager'].includes(ME.role)){
     $('main').innerHTML=blank('After-sale is not open to your role','Ask an admin if you need a case raised.');return;}
   $('main').innerHTML=SKEL;
+  if(ASTAB==='inst')return renderAfterInst();
   /* leads and after_sales have one foreign key between them, but naming it
      keeps this safe if a second one is ever added */
   const {data,error}=await rowsOf(()=>sb.from('after_sales')
@@ -48,7 +56,7 @@ function asFiltered(){
 function paintAfterSale(){
   const open=ASROWS.filter(r=>(r.status||'Pending')!=='Solved');
   const overThird=ASROWS.filter(r=>asLevelN(r)>=3);
-  $('main').innerHTML=`
+  $('main').innerHTML=asTabs()+`
     <h2 style="margin-bottom:4px">After-sale report</h2>
     <p style="color:var(--ink-soft);font-size:13px;margin-bottom:14px">A problem raised by a customer after handover, and how far it got. Find the customer by reference ID, name or phone number.</p>
 
@@ -315,4 +323,84 @@ function asTurnText(r){
   const t=asTurn(r);if(!t)return '<span class="quiet">—</span>';
   const d=t.days+' day'+(t.days===1?'':'s');
   return `<b>${d}</b>`;
+}
+
+/* ---------------- After installation (30 Nov 2026) ----------------
+   Every finished installation (instDoneOn: confirmed, or an end date that has
+   passed), one row each, typed straight into the table and saved on change
+   like EDC > Edit EDC. Admin and the manager edit every row, sales their own
+   customers - leads_update already limits sales to those. */
+const AI_COLS=[['service_checkup_date','Check-up due','date'],['service_clean_date','Clean due','date'],
+  ['service_general_note','General information or issue','text'],['service_technical_note','Technical issue','text'],['service_other_note','Other','text']];
+const aiCan=l=>['admin','manager'].includes(ME.role)||(ME.role==='sales'&&l.assigned_to===ME.id);
+const aiToday=()=>localDay(new Date());
+const aiMonth=()=>aiToday().slice(0,7);
+const aiOver=d=>d&&d<aiToday();
+const aiThisMonth=d=>d&&d.slice(0,7)===aiMonth();
+async function renderAfterInst(){
+  const won=await fetchWon();
+  if(VIEW!=='aftersale')return;
+  AIROWS=won.filter(l=>hasPart(l,'Installation')&&instDoneOn(l))
+    .sort((a,b)=>String(instDoneOn(b)).localeCompare(String(instDoneOn(a))));
+  const over=AIROWS.filter(l=>aiOver(l.service_checkup_date)||aiOver(l.service_clean_date)).length;
+  const month=AIROWS.filter(l=>aiThisMonth(l.service_checkup_date)||aiThisMonth(l.service_clean_date)).length;
+  const btn=(k,t)=>`<button class="${AIF.due===k?'on':''}" onclick="AIF.due='${k}';aiDraw()">${t}</button>`;
+  $('main').style.maxWidth='none';
+  $('main').innerHTML=asTabs()+`
+    <h2 style="margin-bottom:14px">After installation</h2>
+    <div class="stats">
+      <div class="stat hero ${over?'alert':''}"><div class="n">${over}</div><div class="l">Overdue</div></div>
+      <div class="stat"><div class="n">${month}</div><div class="l">Due this month</div></div>
+      <div class="stat"><div class="n">${AIROWS.length}</div><div class="l">Finished installations</div></div>
+    </div>
+    <div class="toolbar">
+      <input placeholder="Search customer, ref or phone…" value="${esc(AIF.q)}" oninput="AIF.q=this.value;aiDraw()">
+      <div class="scope" id="ai-due">${btn('','All')}${btn('over','Overdue')}${btn('month','Due this month')}</div>
+      <span class="spacer"></span>
+      <button class="btn-line" onclick="exportAfterInst()">Export CSV</button>
+    </div>
+    <div class="tablewrap" id="ai-wrap"></div>`;
+  aiDraw();
+}
+function aiRows(){
+  let rows=AIROWS;
+  if(AIF.due==='over')rows=rows.filter(l=>aiOver(l.service_checkup_date)||aiOver(l.service_clean_date));
+  if(AIF.due==='month')rows=rows.filter(l=>aiThisMonth(l.service_checkup_date)||aiThisMonth(l.service_clean_date));
+  if(AIF.q){const q=AIF.q.toLowerCase();
+    rows=rows.filter(l=>[l.customer_name,l.ref_id,l.phone].some(v=>String(v||'').toLowerCase().includes(q)));}
+  return rows;
+}
+function aiCell(l,[k,,t]){
+  const v=l[k]||'', dis=aiCan(l)?'':' disabled';
+  if(t==='date'){const cls=aiOver(v)?' class="aiover"':'';
+    return `<td class="nowrap"><input type="date"${cls} value="${esc(v)}"${dis} onchange="aiSave('${l.id}','${k}',this)"></td>`;}
+  return `<td><textarea rows="2"${dis} onchange="aiSave('${l.id}','${k}',this)">${esc(v)}</textarea></td>`;
+}
+function aiDraw(){
+  const box=$('ai-wrap');if(!box)return;
+  document.querySelectorAll('#ai-due button').forEach(b=>b.classList.toggle('on',b.getAttribute('onclick').includes(`'${AIF.due}'`)));
+  const rows=aiRows();
+  if(!rows.length){box.innerHTML=blank(AIROWS.length?'No matches':'No finished installation yet',
+    AIROWS.length?'Nothing fits the search or the filter.':'A job appears here once its installation is finished.');return;}
+  box.innerHTML=`<table class="table-compact aitable"><thead><tr><th class="rowno">No</th><th>Ref ID</th><th>Customer</th><th>Phone</th>
+    <th>Sale engineer</th><th>Installed</th>${AI_COLS.map(c=>`<th>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>`
+    +rows.map((l,i)=>`<tr><td class="rowno">${i+1}</td><td class="refid">${esc(l.ref_id||'—')}</td>
+      <td><b class="nm">${esc(l.customer_name||'—')}</b></td>
+      <td class="phone">${l.phone?phoneCell(l.phone):'<span class="quiet">—</span>'}</td>
+      <td class="nowrap">${esc(staffName(l.assigned_to))}</td>
+      <td class="nowrap">${fmtDate(localDay(instDoneOn(l)))}</td>
+      ${AI_COLS.map(c=>aiCell(l,c)).join('')}</tr>`).join('')+`</tbody></table>`;
+}
+async function aiSave(id,k,el){
+  const l=AIROWS.find(x=>x.id===id);if(!l||!aiCan(l))return;
+  const v=el.value.trim()||null;
+  const {data,error}=await sb.from('leads').update({[k]:v}).eq('id',id).select('id');
+  if(error||!data||!data.length){toast('Could not save. '+(error?why(error):'Not allowed for this customer.'));el.value=l[k]||'';return;}
+  l[k]=v;
+  if(el.type==='date')el.classList.toggle('aiover',aiOver(v));
+  toast('Saved');
+}
+function exportAfterInst(){
+  downloadCSV('after-installation',['Ref ID','Customer','Phone','Sale engineer','Installed',...AI_COLS.map(c=>c[1])],
+    aiRows().map(l=>[l.ref_id,l.customer_name,l.phone,staffName(l.assigned_to),localDay(instDoneOn(l)),...AI_COLS.map(c=>l[c[0]]||'')]));
 }
