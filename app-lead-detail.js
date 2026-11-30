@@ -150,11 +150,15 @@ async function openLead(id){
         <div id="d-agentwrap" ${l.lead_sub_channel==='Agent'?'':'style="display:none"'}><label>Agent</label><select id="d-agent">${optList(AGENTS,l.agent_name||'')}</select></div>`
         :`<div><label>Channel</label><input value="${esc(l.lead_channel||l.lead_source||'—')}${l.lead_sub_channel?' / '+esc(l.lead_sub_channel):''}" disabled></div>
         ${l.agent_name?`<div><label>Agent</label><input value="${esc(l.agent_name)}" disabled></div>`:''}`}
-        ${isAdmin&&(l.referrer_name||l.referrer_phone||l.lead_channel==='Third_Party')
-          /* admin corrects the referrer - it decides who the third-party
-             incentive is paid to (30 Sep 2026) */
-          ?`<div><label>Referrer name</label><input id="d-refname" value="${esc(l.referrer_name||'')}"></div>
-            <div><label>Referrer phone</label><input id="d-refphone" value="${esc(l.referrer_phone||'')}"></div>`
+        ${canChan||isAdmin
+          /* whoever may change the channel gets what New lead shows for it:
+             the referrer for Third Party, the event for Offline Marketing,
+             following the channel as it is changed (30 Nov 2026). Admin
+             still corrects the referrer on any lead (30 Sep 2026). */
+          ?`<div class="d-refwrap" ${l.lead_channel==='Third_Party'||(isAdmin&&(l.referrer_name||l.referrer_phone))?'':'style="display:none"'}><label>Referrer name</label><input id="d-refname" value="${esc(l.referrer_name||'')}"></div>
+            <div class="d-refwrap" ${l.lead_channel==='Third_Party'||(isAdmin&&(l.referrer_name||l.referrer_phone))?'':'style="display:none"'}><label>Referrer phone</label><input id="d-refphone" value="${esc(l.referrer_phone||'')}"></div>
+            <div class="d-evwrap" ${l.lead_channel==='Offline_Marketing'?'':'style="display:none"'}><label>Event name</label><input id="d-evname" value="${esc(l.event_name||'')}"></div>
+            <div class="d-evwrap" ${l.lead_channel==='Offline_Marketing'?'':'style="display:none"'}><label>Event date</label><input id="d-evdate" type="date" value="${l.event_date||''}"></div>`
           :(l.referrer_name&&!isMkt)?`<div><label>Referrer</label><input value="${esc(l.referrer_name)} ${esc(l.referrer_phone||'')}" disabled></div>`:''}
         ${isAdmin&&l.customer_locked?`<div><label>Customer lock</label><button class="btn-line" onclick="unlockCustomer('${l.id}')">Reopen for sales</button></div>`:''}
       </div>
@@ -366,7 +370,7 @@ async function saveLead(id,oldStage,oldAssign,oldEng,keepOpen){
   if(val('d-chan')!==undefined&&!$('d-sub').value){needField('d-sub','Pick a sub-channel');return;}
   if($('d-sub')&&!$('d-sub').disabled&&$('d-sub').value==='Agent'&&!$('d-agent').value){needField('d-agent','Pick the agent');return;}
   if($('d-sub')&&$('d-sub').value!=='Agent'&&$('d-agent'))$('d-agent').value='';
-  const m={agent_name:'d-agent',referrer_name:'d-refname',referrer_phone:'d-refphone',lead_channel:'d-chan',lead_sub_channel:'d-sub',customer_name:'d-name',customer_type:'d-ctype',phone:'d-phone',
+  const m={agent_name:'d-agent',referrer_name:'d-refname',referrer_phone:'d-refphone',event_name:'d-evname',event_date:'d-evdate',lead_channel:'d-chan',lead_sub_channel:'d-sub',customer_name:'d-name',customer_type:'d-ctype',phone:'d-phone',
            stage_code:'d-stage',next_follow_up:'d-follow',
            site_address:'d-addr',commune:'d-commune',district:'d-district',site_type:'d-sitetype',
            monthly_bill_usd:'d-bill',
@@ -482,6 +486,9 @@ function subChanOf(ch){
 function dSubChan(){
   const s=$('d-sub');if(!s)return;
   s.innerHTML=optList(subChanOf($('d-chan').value),'');
+  const ch=$('d-chan').value;
+  document.querySelectorAll('.d-refwrap').forEach(e=>e.style.display=ch==='Third_Party'?'':'none');
+  document.querySelectorAll('.d-evwrap').forEach(e=>e.style.display=ch==='Offline_Marketing'?'':'none');
   dSubAgent();
 }
 function dSubAgent(){const w=$('d-agentwrap'),s=$('d-sub');if(w&&s)w.style.display=s.value==='Agent'?'':'none';}
