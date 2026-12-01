@@ -74,7 +74,7 @@ async function openLead(id){
      stay in the history tab below, which is the audit trail */
   const allRemarks=humanNotes(acts).sort((x,y)=>remarkDate(y).localeCompare(remarkDate(x)));
   const recentNotes=allRemarks.slice(0,3);
-  const canEditAny=canSales||canEng||canSite||canAssign;
+  const canEditAny=(canSales||canEng||canSite||canAssign)&&!ME.viewer;
 
   /* someone who cannot see the sale value must not be able to close a deal
      either, or they hit the "enter the final sale value" guard with no field

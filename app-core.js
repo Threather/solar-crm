@@ -31,7 +31,13 @@ function netBar(){
 }
 async function netFetch(input,init){
   const method=String(init&&init.method||'GET').toUpperCase();
-  const write=String(input&&input.url||input).includes('/rest/v1/')&&method!=='GET'&&method!=='HEAD';
+  const url=String(input&&input.url||input);
+  const write=url.includes('/rest/v1/')&&method!=='GET'&&method!=='HEAD';
+  /* the viewer reads everything and writes nothing (1 Dec 2026). The database
+     refuses him anyway; this only answers before the round trip. /auth/v1 is
+     left alone so his token refreshes and he can change his own password. */
+  if(ME&&ME.viewer&&method!=='GET'&&method!=='HEAD'&&(url.includes('/rest/v1/')||url.includes('/storage/v1/')))
+    return new Response(JSON.stringify({code:'VIEWONLY',message:'View only'}),{status:403,headers:{'Content-Type':'application/json'}});
   if(write)DATAVER++;
   NET_STARTED++;netBar();
   try{return await fetch(input,init);}
@@ -90,6 +96,7 @@ const $=id=>document.getElementById(id);
 function why(e){
   if(!e)return '';
   const m=e.message||'';
+  if(e.code==='VIEWONLY')return 'View only - this account cannot change anything.';
   if(e.code==='42703')return 'A column is missing from the database.';
   if(e.code==='23505')return 'That already exists.';
   if(e.code==='42501'||/row-level security/i.test(m)){
@@ -315,7 +322,24 @@ const canFinance=()=>['admin','finance'].includes(ME.role);
 const finMgr=()=>ME.role==='finance'&&ME.sub_role==='manager';
 const procMgr=()=>ME.role==='procurement'&&ME.sub_role==='manager';
 const roleWord=p=>({finance:p.sub_role==='manager'?'finance manager':'finance executive',
-  procurement:p.sub_role==='manager'?'procurement manager':'procurement executive'})[p.role]||p.role;
+  procurement:p.sub_role==='manager'?'procurement manager':'procurement executive',viewer:'viewer (read only)'})[p.role]||p.role;
+/* the viewer's edit boxes are disabled as they appear: anything in a table
+   cell or the lead window, and the whole of Users, Lists and Targets.
+   Heading filters, toolbars, pagers and month pickers stay live. */
+const VIEWER_FREE='th,.toolbar,.pager,.mypick,.cmppick,.zoompanel,.calbar,.srbar,.leadbar,.daybar,.chbar,[class^="hf-"],.hf';
+function viewerLock(root){
+  if(!ME||!ME.viewer)return;
+  const all=['users','lists','targets'].includes(VIEW);
+  (root||document).querySelectorAll('input,select,textarea').forEach(el=>{
+    if(el.disabled||el.closest(VIEWER_FREE))return;
+    if(all&&el.closest('#main')||el.closest('td')||el.closest('#lead-modal'))el.disabled=true;
+  });
+}
+function viewerWatch(){
+  let t=null;
+  new MutationObserver(()=>{clearTimeout(t);t=setTimeout(()=>viewerLock(),30);})
+    .observe(document.body,{childList:true,subtree:true});
+}
 /* roles that read and never work a lead: no lead window from a list */
 const viewOnly=()=>['finance','procurement','site_engineer'].includes(ME.role);
 /* where a role lands when it has no Today page */
@@ -516,6 +540,9 @@ async function boot(){
   /* sales and engineer are one role now. An account still marked engineer in
      the database behaves as a salesperson until the profile is converted. */
   if(prof.role==='engineer')prof.role='sales';
+  /* viewer (Low Chee Hok, 1 Dec 2026): sees every screen admin sees, changes
+     nothing. Shown as admin; writes stopped by netFetch and by RLS. */
+  if(prof.role==='viewer'){prof.role='admin';prof.viewer=true;}
   ME=prof;
   loadBells();watchBells();if(typeof liveStart==='function'&&!window.LIVE_ON){window.LIVE_ON=true;liveStart();}
   setInterval(loadBells,120000);
@@ -533,6 +560,8 @@ async function boot(){
   $('foot-pw').innerHTML=icon('key');$('foot-out').innerHTML=icon('out');
   if(ME.role==='site_engineer')LEADSCOPE='won';
   document.body.classList.toggle('readdeals',ME.role==='procurement');
+  document.body.classList.toggle('viewer',!!ME.viewer);
+  if(ME.viewer)viewerWatch();
   buildNav();go(routeRead()||homeRoute());followUpToday();
 }
 

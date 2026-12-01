@@ -20,7 +20,7 @@ async function renderUsers(){
           <option value="finance">finance executive</option>
           <option value="procurement:manager">procurement manager</option>
           <option value="procurement">procurement executive</option>
-          <option value="manager">sales manager (sales + marketing)</option><option value="admin">admin</option></select></div>
+          <option value="manager">sales manager (sales + marketing)</option><option value="admin">admin</option><option value="viewer">viewer (sees all, changes nothing)</option></select></div>
       </div>
       <div class="modal-actions"><button class="btn-sun" onclick="createProfile()">Create profile</button></div>
     </div>
