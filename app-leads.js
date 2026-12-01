@@ -139,7 +139,17 @@ function activeStats(){
       <div class="stat"><div class="n">${rows.length}</div><div class="l">In pipeline</div></div>
       <div class="stat"><div class="n">${qual.length}</div><div class="l">Qualified</div></div>
       <div class="stat"><div class="n">${waiting.length}</div><div class="l">Awaiting decision</div></div>
+      ${canSeeMoney()?'<div class="stat" id="qvbox"></div>':''}
     </div>`;
+}
+/* Quoted value (client, 1 Dec 2026): the latest quotation of every lead the
+   filters leave, so ticking a sale engineer gives that person's figure.
+   Redrawn with the table, which is what every filter redraws. */
+function qvFill(rows){
+  const b=$('qvbox');if(!b)return;
+  const q=rows.filter(l=>l.last_quot);
+  const v=q.reduce((a,l)=>a+Number(l.last_quot.price_usd||0),0);
+  b.innerHTML=`<div class="n">${fmtMoney(v)}</div><div class="l">Quoted value (USD)</div><span class="days">${q.length} of ${rows.length} lead${rows.length===1?'':'s'} quoted</span>`;
 }
 function wonStats(rows){
   const value=rows.reduce((a,l)=>a+Number(l.final_sale_usd||0),0);
@@ -457,6 +467,7 @@ function mktSort(rows){
 }
 function drawTable(){
   let all=filteredLeads();
+  if(LEADSCOPE==='active')qvFill(all);
   if(!all.length){drawBulkBar();$('tablewrap').innerHTML=FILTER.q||FILTER.from||FILTER.to||FILTER.channel||FILTER.by||Object.values(COLF).some(v=>v&&v.length)
     ?blank('No matches','Nothing in this list fits the current search or filters. Clear them to see everything.')
     :LEADSCOPE==='won'?blank('No won deals yet','Deals appear here once a sale engineer marks them Closed-Won.')
