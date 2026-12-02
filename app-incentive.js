@@ -98,7 +98,7 @@ async function renderIncentive(){
   const holdCols=[];
   for(let k=0;k<=heldMonths;k++){
     const src=monthAdd(m,-k), r=k?incMonth(people,pays,byLead,src):cur;
-    holdCols.push({src,paidIn:monthAdd(m,1+heldMonths-k),by:Object.fromEntries(r.rows.map(x=>[x.id,x.held]))});
+    holdCols.push({src,paidIn:monthAdd(m,1+heldMonths-k),by:Object.fromEntries(r.rows.map(x=>[x.id,x.held])),earned:Object.fromEntries(r.rows.map(x=>[x.id,x.earned]))});
   }
   const nextPaid=holdCols[holdCols.length-1];
   INCDATA={m,cur,rows:inSheet,holdCols,nextPaid,leads,byLead,pays};
@@ -389,6 +389,17 @@ async function exportSalesIncentive(){
   const tr=7+rows.length, w=tr+2;
   const TOT='$C$'+w, POOL='$C$'+(w+1), OVR='$C$'+(w+2), REST='$C$'+(w+3), HELD='$C$'+(w+4);
   const f=(formula,result)=>({formula,result});
+  /* the held part of each earlier month, worked on its own sheet: that
+     month's incentive x the held % (client, 2 Dec 2026) */
+  const er=wb.addWorksheet('Earlier months');
+  er.columns=[{width:14},{width:22},{width:18},{width:10},{width:16},{width:16}];
+  xlHead(er,1,['Month','Name','Total sales incentive','Held %','Held amount','To be paid in']);
+  const erCell={};let en=2;
+  holdCols.forEach((c,k)=>{if(!k)return;rows.forEach(r=>{
+    const row=er.getRow(en);
+    row.values=[monthName(c.src.slice(0,7)),r.name,c.earned[r.id]||0,INCSET.held_pct/100,f(`C${en}*D${en}`,c.by[r.id]||0),monthName(c.paidIn.slice(0,7))];
+    row.getCell(3).numFmt=MONEY;row.getCell(4).numFmt='0%';row.getCell(5).numFmt=MONEY;
+    erCell[k+'|'+r.id]=`'Earlier months'!E${en}`;en++;});});
   rows.forEach((r,i)=>{const row=ws.getRow(7+i), n=7+i, han=isHanRow(r);
     const g=r.exclude?f('0',0):f(`(${REST}*F${n}${r.isManager?'+'+OVR:''})*${r.rate}`,r.earned);
     const nextCol=ws.getColumn(10+holdCols.indexOf(nextPaid)).letter;
@@ -397,9 +408,10 @@ async function exportSalesIncentive(){
       f(`IF(${TOT}=0,0,E${n}/${TOT})`,r.share), g,
       han?0:f(`G${n}-G${n}*${HELD}`,r.paidNow),
       han?0:f(`H${n}+${nextCol}${n}`,r.paidNow+(nextPaid.by[r.id]||0))]
-      .concat(holdCols.map((c,k)=>han?0:k===0?f(`G${n}*${HELD}`,r.held):(c.by[r.id]||0)))
+      .concat(holdCols.map((c,k)=>han?0:k===0?f(`G${n}*${HELD}`,r.held):f(erCell[k+'|'+r.id],c.by[r.id]||0)))
       .concat([r.exclude?'Excluded from Incentive':r.onProb?'Probation '+Math.round(r.rate*100)+'%':'']);
     row.eachCell({includeEmpty:true},(c,ci)=>{c.border=XL_THIN;if(ci>=5&&ci<N&&ci!==6)c.numFmt=MONEY;});
+    for(let c=5;c<N;c++)if(c!==6)row.getCell(c).numFmt=MONEY;
     row.getCell(6).numFmt='0.00%';row.getCell(4).numFmt='m/d/yyyy';});
   const tot=ws.getRow(tr);
   tot.getCell(1).value='TOTAL';ws.mergeCells(tr,1,tr,4);
