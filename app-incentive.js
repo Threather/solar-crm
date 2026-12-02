@@ -380,20 +380,64 @@ async function exportSalesIncentive(){
   await xlLogo(wb,ws);
   xlTitle(ws,4,'SALES INCENTIVE PAYOUT AS OF '+monUpper(m).slice(0,3)+'-'+m.slice(0,4),N);
   xlHead(ws,6,heads);
-  rows.forEach((r,i)=>{const row=ws.getRow(7+i);
-    row.values=[i+1,r.name,r.position,r.joined?new Date(r.joined+'T00:00:00Z'):'-',r.collection,r.share,r.earned,payOf(r,r.paidNow),
-      payOf(r,r.paidNow+(nextPaid.by[r.id]||0))].concat(holdCols.map(c=>payOf(r,c.by[r.id]||0))).concat([r.exclude?'Excluded from Incentive':r.onProb?'Probation '+Math.round(r.rate*100)+'%':'']);
+  /* Every figure is a formula she can check (client, 2 Dec 2026): collection
+     adds up the Payments sheet, the pool and the split are worked in the box
+     under the table, and each person's line points at them. The result is
+     stored beside the formula, so a viewer that never calculates still shows
+     the screen's number. Held parts of earlier months are plain numbers -
+     those months are worked out on their own sheets. */
+  const tr=7+rows.length, w=tr+2;
+  const TOT='$C$'+w, POOL='$C$'+(w+1), OVR='$C$'+(w+2), REST='$C$'+(w+3), HELD='$C$'+(w+4);
+  const f=(formula,result)=>({formula,result});
+  rows.forEach((r,i)=>{const row=ws.getRow(7+i), n=7+i, han=isHanRow(r);
+    const g=r.exclude?f('0',0):f(`(${REST}*F${n}${r.isManager?'+'+OVR:''})*${r.rate}`,r.earned);
+    const nextV=nextPaid===holdCols[0]?null:(nextPaid.by[r.id]||0);
+    row.values=[i+1,r.name,r.position,r.joined?new Date(r.joined+'T00:00:00Z'):'-',
+      f(`SUMIF(Payments!$D:$D,B${n},Payments!$E:$E)`,r.collection),
+      f(`IF(${TOT}=0,0,E${n}/${TOT})`,r.share), g,
+      han?0:f(`G${n}-G${n}*${HELD}`,r.paidNow),
+      han?0:f(nextV==null?`H${n}+G${n}*${HELD}`:`H${n}+${nextV}`,r.paidNow+(nextPaid.by[r.id]||0))]
+      .concat(holdCols.map((c,k)=>han?0:k===0?f(`G${n}*${HELD}`,r.held):(c.by[r.id]||0)))
+      .concat([r.exclude?'Excluded from Incentive':r.onProb?'Probation '+Math.round(r.rate*100)+'%':'']);
     row.eachCell({includeEmpty:true},(c,ci)=>{c.border=XL_THIN;if(ci>=5&&ci<N&&ci!==6)c.numFmt=MONEY;});
     row.getCell(6).numFmt='0.00%';row.getCell(4).numFmt='m/d/yyyy';});
-  const tr=7+rows.length, tot=ws.getRow(tr);
+  const tot=ws.getRow(tr);
   tot.getCell(1).value='TOTAL';ws.mergeCells(tr,1,tr,4);
   for(let c=5;c<N;c++){const L=ws.getColumn(c).letter;tot.getCell(c).value={formula:`SUM(${L}7:${L}${tr-1})`};tot.getCell(c).numFmt=c===6?'0%':MONEY;}
   tot.eachCell({includeEmpty:true},c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill=XL_DARK;});
-  const w=tr+2;
-  [['Incentive Pool',cur.pool],['Override '+INCSET.override_pct+'%',cur.override],['Remaining',cur.rest]].forEach(([k,v],i)=>{
-    ws.getCell(w+i,1).value=k;ws.getCell(w+i,1).font={bold:true};ws.getCell(w+i,3).value=v;ws.getCell(w+i,3).numFmt=MONEY;});
-  ws.getCell(w,4).value=cur.tier.name+(cur.tier.pct?' ('+cur.tier.pool+'% of collection)':'');
-  xlSign(ws,w+5,[1,6,9,Math.min(N-1,11)]);
+  const t=cur.tier;
+  [['Total payment collection',f('SUM(Payments!E:E)',cur.total),MONEY,'All payments counted this month (Payments sheet)'],
+   ['Incentive Pool',t.pct?f(`C${w}*${Number(t.pool)}/100`,cur.pool):Number(t.pool||0),MONEY,
+     t.name+' tier'+(t.pct?' - '+t.pool+'% of collection':'')+' (tiers on the Scheme sheet)'],
+   ['Override '+INCSET.override_pct+'% (manager)',f(`C${w+1}*${INCSET.override_pct}/100`,cur.override),MONEY,''],
+   ['Remaining (split by % of team sales)',f(`C${w+1}-C${w+2}`,cur.rest),MONEY,''],
+   ['Held part',INCSET.held_pct/100,'0%','Paid '+INCSET.held_months+' months later']].forEach(([k,v,fmt,note],i)=>{
+    ws.getCell(w+i,1).value=k;ws.getCell(w+i,1).font={bold:true};ws.getCell(w+i,3).value=v;ws.getCell(w+i,3).numFmt=fmt;
+    ws.getCell(w+i,3).border=XL_THIN;if(note)ws.getCell(w+i,4).value=note;});
+  xlSign(ws,w+7,[1,6,9,Math.min(N-1,11)]);
+
+  /* Payments - every payment counted in the month, the rows column E adds up */
+  const ps=wb.addWorksheet('Payments');
+  ps.columns=[{width:6},{width:16},{width:28},{width:20},{width:14},{width:13},{width:13}];
+  xlHead(ps,1,['No','Ref ID','Customer','Sales person','Amount','Paid on','Counted in']);
+  const mmP=m.slice(0,7);
+  pays.filter(p=>localDay(countDay(p)).slice(0,7)===mmP)
+    .sort((a,b)=>String(a.paid_on).localeCompare(String(b.paid_on)))
+    .forEach((p,i)=>{const l=byLead[p.lead_id]||{};const row=ps.getRow(2+i);
+      row.values=[i+1,l.ref_id||'',l.customer_name||'',(rows.find(r=>r.id===l.assigned_to)||{}).name||(STAFF.find(x=>x.id===l.assigned_to)||{}).full_name||'Not assigned',
+        Number(p.amount_usd||0),p.paid_on?new Date(p.paid_on+'T00:00:00Z'):'',p.count_month?monthName(p.count_month.slice(0,7)):''];
+      row.getCell(5).numFmt=MONEY;row.getCell(6).numFmt='m/d/yyyy';});
+
+  /* Scheme - the tiers, so the pool can be checked against the total */
+  const sc=wb.addWorksheet('Scheme');
+  sc.columns=[{width:14},{width:20},{width:22}];
+  xlHead(sc,1,['Tier','Collection from','Pool']);
+  [...INCSET.tiers].sort((a,b)=>Number(a.min)-Number(b.min)).forEach((x,i)=>{const row=sc.getRow(2+i);
+    row.values=[x.name,Number(x.min||0),x.pct?x.pool+'% of collection':Number(x.pool||0)];
+    row.getCell(2).numFmt=MONEY;if(!x.pct)row.getCell(3).numFmt=MONEY;});
+  const sr=3+INCSET.tiers.length;
+  [['Override',INCSET.override_pct+'% of the pool, to the manager'],['Held',INCSET.held_pct+'%, paid '+INCSET.held_months+' months later'],
+   ['Probation','person\'s probation % of their incentive']].forEach(([k,v],i)=>{sc.getCell(sr+i,1).value=k;sc.getCell(sr+i,1).font={bold:true};sc.getCell(sr+i,2).value=v;});
 
   /* REF - every deal paid in the month, payment by its number on the deal */
   const ref=wb.addWorksheet('REF');
