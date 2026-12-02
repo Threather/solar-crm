@@ -252,15 +252,16 @@ async function mgmtCompute(P,R,PW){
 
   /* ---- closed-lost ---- */
   const reasons={};
-  /* only leads that came in during the range and were lost in it (client,
-     5 Oct 2026) - an older lead lost this month is not this month's reason */
-  lostInWin.filter(l=>inWin(dayOf(l))).forEach(l=>{const r=lostReasonOf(l);reasons[r]=(reasons[r]||0)+1;});
+  /* every lead lost in the range, whenever it came in (Kevin, 2 Dec 2026;
+     was the range's own leads only from 5 Oct) - the same set as the
+     Closed-Lost bar, dark and light together */
+  lostInWin.forEach(l=>{const r=lostReasonOf(l);reasons[r]=(reasons[r]||0)+1;});
   /* read through quoteStage, the one rule the Lost list uses too. It had an
      'unknown' group until the client's quotation history was imported;
      lostUnknown stays so the panel cannot break if one is ever needed again */
   /* the range's own leads lost in it - the same 35 as the Closed-Lost bar
      and Closed-lost status (Kevin, 5 Oct 2026) */
-  const lostOwn=lostInWin.filter(l=>inWin(dayOf(l)));
+  const lostOwn=lostInWin;
   const lostAfter=lostOwn.filter(l=>quoteStage(l,wasQuoted(l))==='after');
   const lostBefore=lostOwn.filter(l=>quoteStage(l,wasQuoted(l))==='before');
   const lostUnknown=lostOwn.filter(l=>quoteStage(l,wasQuoted(l))==='unknown');

@@ -141,7 +141,7 @@ async function renderCompareReport(){
       ${two('Lead stage distribution',['Raw Lead','Qualified','Disqualified','Not yet qualify'],
         [A.got.length,A.qN,A.dN,notYet(A)],[B.got.length,B.qN,B.dN,notYet(B)])}
       ${two('Qualified leads',['Qualified','Closed-Won','Closed-Lost','In progress'],
-        [A.qN,A.wN+A.wE,A.lN,A.pN+A.pE],[B.qN,B.wN+B.wE,B.lN,B.pN+B.pE])}
+        [A.qN,A.wN+A.wE,A.lN+A.lE,A.pN+A.pE],[B.qN,B.wN+B.wE,B.lN+B.lE,B.pN+B.pE])}
     </div>
 
     <div class="homegrid three mgrid">
@@ -204,7 +204,7 @@ async function renderCompareReport(){
         ['Disqualified',A.dN,B.dN,'n'],
         ['Not yet qualify',notYet(A),notYet(B),'n'],
         ['Closed-Won',A.wN+A.wE,B.wN+B.wE,'n'],
-        ['Closed-Lost',A.lN,B.lN,'n'],
+        ['Closed-Lost',A.lN+A.lE,B.lN+B.lE,'n'],
         ['In progress',A.pN+A.pE,B.pN+B.pE,'n'],
         ['Conversion %',cA,cB,'pct'],
         ['Quotations sent',quotSent(A),quotSent(B),'n'],
