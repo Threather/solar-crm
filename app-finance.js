@@ -94,8 +94,8 @@ async function renderFinance(){
         <button class="${FINSCOPE==='pay'?'on':''}" onclick="setFinScope('pay')">Payments</button>
       </div>
       <input placeholder="Search customer or ref ID…" oninput="FILTER.q=this.value;drawFinance()" value="${esc(FILTER.q||'')}">
-      ${FINSCOPE==='pay'?`
-      <span class="daterange">
+      ${FINSCOPE==='pay'||FINSCOPE==='paid'?`
+      <span class="daterange" title="${FINSCOPE==='paid'?'Finished paying':'Paid'}">
         <input type="date" value="${esc(FINFILTER.from||'')}" onchange="setFinFilter('from',this.value)" title="Paid from">
         to
         <input type="date" value="${esc(FINFILTER.to||'')}" onchange="setFinFilter('to',this.value)" title="Paid to">
@@ -120,6 +120,15 @@ const finSettled=r=>finDue(r)>0&&finDue(r)-finPaid(r)<=0;
 const finOwing=r=>finDue(r)-finPaid(r)>0.005;
 const finNoValue=r=>!(finDue(r)>0);
 const finInScope=r=>FINSCOPE==='paid'?finSettled(r):finOwing(r);
+/* the day a settled deal finished paying: the payment that took the balance
+   to zero (2 Dec 2026, client) - what Paid in full's dates filter on */
+function finSettledOn(r){
+  const due=finDue(r);let run=0;
+  for(const p of [...(r.payments||[])].filter(x=>x.paid_on).sort((a,b)=>String(a.paid_on).localeCompare(String(b.paid_on)))){
+    run+=Number(p.amount_usd||0);
+    if(due-run<=0.005)return localDay(p.paid_on);}
+  return null;
+}
 /* finance works its list by contract, by account type, by whose customer it is
    and by what is due — so those are the filters, not a second search box */
 function setFinFilter(k,v){FINFILTER[k]=v;drawFinance();}
@@ -202,6 +211,8 @@ function filteredFin(){
   if(FINFILTER.acct)rows=rows.filter(r=>FINFILTER.acct==='__none'
     ?!r.fin?.account_type : r.fin?.account_type===FINFILTER.acct);
   if(FINFILTER.eng)rows=rows.filter(r=>r.assigned_to===FINFILTER.eng);
+  if(FINSCOPE==='paid'&&(FINFILTER.from||FINFILTER.to))rows=rows.filter(r=>{const d=finSettledOn(r);
+    return d&&(!FINFILTER.from||d>=FINFILTER.from)&&(!FINFILTER.to||d<=FINFILTER.to);});
   if(FINFILTER.due==='over')rows=rows.filter(r=>finFollowDue(r));
   if(FINFILTER.due==='none')rows=rows.filter(r=>!r.fin?.follow_up_date&&finDue(r)-finPaid(r)>0);
   if(FINFILTER.exp==='this')rows=rows.filter(r=>['this','passed'].includes(finExpWord(r))&&finNextExp(r).expected_on.slice(0,7)===localDay(new Date()).slice(0,7));
@@ -215,7 +226,7 @@ function setFinScope(v){
   FINSCOPE=v;FILTER.q='';FCF={};FINPAGE=0;FINFILTER={status:'',acct:'',eng:'',due:'',exp:'',from:'',to:''};
   renderFinance();
 }
-const finFiltered=()=>!!(FILTER.q||Object.values(FCF).some(v=>v.length)||FINFILTER.status||FINFILTER.acct||FINFILTER.eng||FINFILTER.due||FINFILTER.exp);
+const finFiltered=()=>!!((FINSCOPE==='paid'&&(FINFILTER.from||FINFILTER.to))||FILTER.q||Object.values(FCF).some(v=>v.length)||FINFILTER.status||FINFILTER.acct||FINFILTER.eng||FINFILTER.due||FINFILTER.exp);
 /* Laid out like the Leads tables (client, 5 Nov 2026): coloured column groups
    with chips, filters in the headings, a No column, Ref ID and Customer pinned,
    pages of 50. A column is {h, g group, f filter value, c cell}. */
