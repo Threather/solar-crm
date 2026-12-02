@@ -137,6 +137,7 @@ function srCols(n){
     {x:21,h:'Installation Start Date',g:'inst',v:r=>r.installation_start||'',t:'date',fv:r=>srMon(r.installation_start),f:1},
     {x:22,h:'Installation End Date',g:'inst',v:r=>r.installation_end||'',t:'date',fv:r=>srMon(r.installation_end),f:1},
     {x:26,h:'Installer Team',g:'inst',v:r=>r.installation_team||'',f:1},
+    {x:26.5,h:'More Visits',g:'inst',v:r=>instVisits(r).length>1?visitsWord(r):''},
     {x:23,h:'EDC Inform',g:'edc',v:r=>srEdcInform(r)||'',t:'date',fv:r=>srMon((r=>srEdcInform(r)||'')(r)),f:1},
     {x:24,h:'Inspection Date',g:'edc',v:r=>srInspect(r)||'',t:'date',fv:r=>srMon((r=>srInspect(r)||'')(r)),f:1},
     {x:25,h:'EAC Inform',g:'edc',v:r=>r.edc_approval_date||'',t:'date',fv:r=>srMon((r=>r.edc_approval_date||'')(r)),f:1},

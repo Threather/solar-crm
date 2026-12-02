@@ -49,6 +49,73 @@ function workedDays(list,a,b){
   for(let d=calDay(a);calIso(d)<=b;d.setDate(d.getDate()+1))n+=1-restOf(calIso(d));
   return Math.max(0,n-offInside(list,a,b).reduce((t,r)=>t+offPart(r),0));
 }
+/* days worked on a job: each visit counted on its own, so the gap between
+   visits is never a working day. `until` cuts at the finish (default: the
+   last end date). */
+function leadWorkedDays(l,list,until){
+  const lim=until?localDay(until):null;
+  return instVisits(l).reduce((n,x)=>{
+    const b=x.end?(lim&&lim<x.end?lim:x.end):lim;
+    return b&&b>=x.start?n+workedDays(list,x.start,b):n;},0);
+}
+/* the visit rows of a job, for the lead's Installation box and the Calendar
+   window: visit 1 is the boxes above them, these are visits 2, 3... */
+function visitRows(l,can,live){
+  const xs=(Array.isArray(l.install_visits)?l.install_visits:[]);
+  const row=(x,i)=>`<div class="visrow"><b>Visit ${i+2}</b>
+    <input type="date" class="vis-s" value="${esc(x.start||'')}" ${can?'':'disabled'}${live?` onchange="visSave('${l.id}')"`:''}>
+    <input type="date" class="vis-e" value="${esc(x.end||'')}" ${can?'':'disabled'}${live?` onchange="visSave('${l.id}')"`:''}>
+    <select class="vis-t" ${can?'':'disabled'}${live?` onchange="visSave('${l.id}')"`:''}>${optList(INSTALL_TEAMS,x.team||'')}</select>
+    ${can?`<button class="lsx" title="Remove this visit" onclick="visDel(this,'${l.id}',${live?'true':'false'})">×</button>`:''}</div>`;
+  return `<div id="d-visits" data-orig="${esc(JSON.stringify(xs))}">${xs.map(row).join('')}</div>
+    ${can?`<button class="btn-line lgq" onclick="visAdd('${l.id}',${live?'true':'false'})">+ Add visit</button>`:''}`;
+}
+/* what the rows say now, in date order, or an error naming the box */
+/* the Calendar window and the lead window can both hold a #d-visits; the
+   open Calendar window wins */
+const visBox=()=>($('calpop')||document).querySelector('#d-visits');
+function visRead(){
+  const box=visBox();if(!box)return {v:undefined};
+  const v=[...box.querySelectorAll('.visrow')].map(r=>({start:r.querySelector('.vis-s').value||null,end:r.querySelector('.vis-e').value||null,team:r.querySelector('.vis-t').value||null}))
+    .filter(x=>x.start||x.end||x.team);
+  for(const x of v){
+    if(!x.start)return {err:'Each visit needs its start date'};
+    if(x.end&&x.end<x.start)return {err:'A visit ends before it starts'};
+  }
+  v.sort((a,b)=>a.start.localeCompare(b.start));
+  const sc=($('calpop')||document), c1=sc.querySelector('#d-cstart'), c2=sc.querySelector('#d-cend');
+  const s1=c1&&c1.value, e1=c2&&c2.value;
+  if(v.length&&!s1)return {err:'Set visit 1 (Installation start) first'};
+  let prevEnd=e1||s1;
+  for(const x of v){
+    if(!prevEnd)return {err:'The visit before needs its end date'};
+    if(x.start<=prevEnd)return {err:'A visit starts before the one before it ends'};
+    prevEnd=x.end;
+  }
+  return {v};
+}
+/* the lead window saves visits with the lock switch; the Calendar window on change */
+function visAdd(id,live){
+  const box=visBox();if(!box)return;
+  const d=document.createElement('div');
+  d.innerHTML=visitRows({id,install_visits:[{}]},true,live).replace(/<div id="d-visits"[^>]*>/,'').replace(/<\/div>\s*<button[\s\S]*$/,'');
+  const r=d.querySelector('.visrow');
+  r.querySelector('b').textContent='Visit '+(box.querySelectorAll('.visrow').length+2);
+  box.appendChild(r);
+}
+function visDel(btn,id,live){
+  btn.closest('.visrow').remove();
+  visBox().querySelectorAll('.visrow b').forEach((b,i)=>{b.textContent='Visit '+(i+2);});
+  if(live)visSave(id);
+}
+async function visSave(id){
+  const r=visRead();
+  if(r.err){toast(r.err);return;}
+  const {error}=await sb.from('leads').update({install_visits:r.v}).eq('id',id);
+  if(error){toast('Could not save. '+why(error));return;}
+  if(CALJOBS[id])CALJOBS[id].lead.install_visits=r.v;
+  toast('Saved');
+}
 function offKick(id){setTimeout(()=>offFill(id),0);return '';}
 async function offFill(id){
   const box=$('d-off');if(!box||box.dataset.lead!==id)return;
@@ -70,7 +137,9 @@ async function offAdd(id){
   if(b<a){needField('off-to','The To date is before the From date');return;}
   if(!rs){needField('off-why','Pick the reason');return;}
   if(!st){needField('d-cstart','Set the installation start first');return;}
-  if(a<st||(en&&b>en)){needField('off-from','That date is outside the installation dates');return;}
+  const vr=visRead(), spans=[{s:st,e:en}].concat((vr.v||[]).map(x=>({s:x.start,e:x.end})));
+  const inside=d=>spans.some(x=>d>=x.s&&(!x.e||d<=x.e));
+  if(!inside(a)||!inside(b)){needField('off-from','That date is outside the installation visits');return;}
   const half=$('off-part').value==='0.5', rows=[];
   for(let d=calDay(a);calIso(d)<=b;d.setDate(d.getDate()+1)){
     const iso=calIso(d), portion=offPortion(iso,rs,half);
@@ -105,6 +174,7 @@ function calOpen(id){
       <div><label>Installation start</label><input id="d-cstart" type="date" value="${j.start}" onchange="calSaveDates('${id}')"></div>
       <div><label>Installation end</label><input id="d-cend" type="date" value="${j.endKnown?j.end:''}" onchange="calSaveDates('${id}')"></div>
     </div>
+    <div style="margin-top:12px"><label>More visits</label>${visitRows(j.lead,true,true)}</div>
     <div id="d-off" data-lead="${id}" style="margin-top:14px"></div>
     <div class="calpopfoot"><button class="btn-line" onclick="calClose();openLead('${id}')">Open lead</button></div>
   </div>`;
@@ -127,9 +197,15 @@ async function calSaveDates(id){
    screens agree. Shared by Calendar > Installation details and Operations. */
 function teamSummary(rows,a,b){
   const today=localDay(new Date());
+  /* each visit counts under its own team in the month it starts (2 Dec 2026);
+     a one-visit job reads exactly as before */
   const js=rows.filter(l=>hasPart(l,'Installation')&&l.installation_start)
-    .filter(l=>{const d=localDay(l.installation_start);return (!a||d>=a)&&(!b||d<=b);});
-  const st=l=>instDoneOn(l)?'done':localDay(l.installation_start)>today?'wait':'run';
+    .flatMap(l=>instVisits(l).map(x=>({...l,installation_start:x.start,installation_team:x.team,_v:x})))
+    .filter(l=>{const d=l._v.start;return (!a||d>=a)&&(!b||d<=b);});
+  const st=l=>{const x=l._v;
+    if(x.start>today)return 'wait';
+    if(x.end&&x.end<=today)return 'done';
+    return instDoneOn(l)?'done':'run';};
   const names=[...new Set([...INSTALL_TEAMS.filter(t=>js.some(l=>l.installation_team===t)),
     ...js.map(l=>l.installation_team).filter(Boolean)])];
   if(js.some(l=>!l.installation_team))names.push('');
@@ -154,12 +230,13 @@ async function renderCalendar(){
   $('main').innerHTML='<div class="sub">Loading…</div>';
   const rows=(await fetchWon())||[];
   const offs=offByLead(await offRows());
-  const all=rows.filter(l=>l.installation_start&&hasPart(l,'Installation')).map(l=>({
-    id:l.id, ref:l.ref_id||'', name:l.customer_name||'(no name)', team:l.installation_team||'',
-    start:l.installation_start.slice(0,10),
-    end:(l.installation_end&&l.installation_end>=l.installation_start?l.installation_end:l.installation_start).slice(0,10),
-    endKnown:!!l.installation_end,off:offs[l.id]||[]}));
-  CALJOBS=Object.fromEntries(all.map(j=>[j.id,j]));
+  /* one bar per visit (2 Dec 2026); the gap between visits is not drawn */
+  const all=rows.filter(l=>l.installation_start&&hasPart(l,'Installation')).flatMap(l=>{
+    const vs=instVisits(l);
+    return vs.map((x,i)=>({
+      id:l.id, lead:l, visit:i+1, visits:vs.length, ref:l.ref_id||'', name:(l.customer_name||'(no name)')+(vs.length>1?' ('+(i+1)+')':''),
+      team:x.team, start:x.start, end:(x.end&&x.end>=x.start?x.end:x.start), endKnown:!!x.end, off:offs[l.id]||[]}));});
+  CALJOBS={};all.forEach(j=>{if(j.visit===1)CALJOBS[j.id]=j;});
   const unsched=rows.filter(l=>!l.installation_start&&hasPart(l,'Installation')).length;
   const letters=calLetters(all);
   const y=CALMONTH.getFullYear(), m=CALMONTH.getMonth();
@@ -208,7 +285,7 @@ async function renderCalendar(){
         <td>${esc(j.letter)}${j.team?' · '+esc(j.team):' · no team yet'}</td><td>${esc(INSTALL_TEAM_DETAIL[j.team]||'—')}</td>
         <td class="nowrap">${fmtDate(j.start)}</td>
         <td class="nowrap">${j.endKnown?fmtDate(j.end):'—'}</td>
-        <td>${j.endKnown?workedDays(j.off,j.start,j.end):'—'}</td></tr>`).join('')}</tbody></table>`
+        <td>${j.endKnown?workedDays(j.off,j.start,j.end):'—'}${j.visits>1&&j.visit===j.visits&&instLastEnd(j.lead)?'<span class="days">all visits '+leadWorkedDays(j.lead,j.off)+'</span>':''}</td></tr>`).join('')}</tbody></table>`
       :`<div class="sub">No installation in ${esc(monthWord)}.</div>`;
     body=`<div class="caldet">
       <div class="section calsec"><div class="calwrap"><div class="caltitle">${esc(monthWord)}</div>${calGrid(jobs,y,m,false)}<div class="calteams">${legend}</div></div></div>

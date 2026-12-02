@@ -194,7 +194,7 @@ function incRefHtml(m,pays,byLead){
     +R.rows.map(({l,pays},i)=>`<tr class="rowlink" onclick="openLead('${l.id}')"><td>${i+1}</td><td class="refid">${esc(l.ref_id||'')}</td>
       <td class="nowrap">${l.stage_code===WON?fmtDate(l.stage_entered_at):''}</td><td class="nowrap">${fmtDate(l.lead_date||l.created_at)}</td>
       <td class="nowrap">${esc(nm(l.assigned_to))}</td><td>${esc(agentOf(l)||l.referrer_name||'')}</td><td class="nowrap">${esc(l.lead_channel||'')}</td>
-      <td><b class="nm">${esc(l.customer_name||'')}</b></td><td class="nowrap">${esc(l.phone||'')}</td><td class="nowrap">${l.installation_end?fmtDate(l.installation_end):''}</td>
+      <td><b class="nm">${esc(l.customer_name||'')}</b></td><td class="nowrap">${esc(l.phone||'')}</td><td class="nowrap">${(instLastEnd(l)||l.installation_end)?fmtDate(instLastEnd(l)||l.installation_end):''}</td>
       ${ords.map(o=>{const p=pays.find(x=>x.ord===o);return p?`<td class="nowrap">${cash2(p.amount_usd)}</td><td class="nowrap">${fmtDate(p.paid_on)}</td>`:'<td></td><td></td>';}).join('')}</tr>`).join('')
     +`</tbody><tfoot><tr class="srtotal"><td colspan="10"><b>Total payment collection ${cash2(R.total)}</b></td>
       ${ords.map(o=>`<td class="nowrap"><b>${cash2(colT(o))}</b></td><td></td>`).join('')}</tr></tfoot></table></div>`;
@@ -416,7 +416,7 @@ async function exportSalesIncentive(){
   dealIds.forEach((id,i)=>{const l=byLead[id]||{};const row=ref.getRow(8+i);
     const v=[i+1,l.ref_id||'',l.stage_code===WON&&l.stage_entered_at?new Date(localDay(l.stage_entered_at)+'T00:00:00Z'):'',
       l.lead_date?new Date(l.lead_date+'T00:00:00Z'):'',nameOf(l.assigned_to),agentOf(l)||l.referrer_name||'',l.lead_channel||'',l.customer_name||'',l.phone||'',
-      l.installation_end?new Date(l.installation_end+'T00:00:00Z'):''];
+      (instLastEnd(l)||l.installation_end)?new Date((instLastEnd(l)||l.installation_end).slice(0,10)+'T00:00:00Z'):''];
     inM.filter(p=>p.lead_id===id).forEach(p=>{const o=ordOf[key(p)]||1;v[10+(o-1)*2]=Number(p.amount_usd||0);v[11+(o-1)*2]=new Date(p.paid_on+'T00:00:00Z');});
     row.values=v;
     row.eachCell({includeEmpty:true},(c,ci)=>{c.border=XL_THIN;if(ci>10)c.numFmt=(ci-10)%2?MONEY:'m/d/yyyy';});

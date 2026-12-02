@@ -391,6 +391,11 @@ async function saveLead(id,oldStage,oldAssign,oldEng,keepOpen){
   /* deal type is never blank, and the services list is an array */
   if(upd.deal_type===null)upd.deal_type='full';
   {const v=val('d-svcs');if(v!==undefined)upd.deal_services=v?v.split(','):null;}
+  /* installation visits 2, 3... (2 Dec 2026): written only when they changed */
+  {const box=$('d-visits'),r=visRead();
+    if(box&&!box.querySelector('.vis-s:disabled')){
+      if(r.err){needField('d-cstart',r.err);return;}
+      if(JSON.stringify(r.v)!==box.dataset.orig)upd.install_visits=r.v;}}
   if($('d-dtype')&&!$('d-dtype').disabled&&$('d-dtype').value==='service'&&!$('d-svcs').value){needField('d-dtype','Tick the services this customer bought');return;}
   const pv=val('d-prov'); if(pv!==undefined){upd.province=pv||null;upd.city_province=pv||null;}
   /* panel kWp is derived, and its input is readonly so val() skips it */

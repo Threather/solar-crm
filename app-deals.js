@@ -138,6 +138,7 @@ const DEAL_COLS={
     {head:'Delivery',cell:l=>dDate(l,'delivery_date')},
     {head:'Install start',cell:l=>dDate(l,'installation_start')},
     {head:'Install end',cell:l=>dDate(l,'installation_end')},
+    {head:'More visits',cell:l=>instVisits(l).length>1?`<span class="days">${esc(visitsWord(l))}</span>`:'<span class="quiet">—</span>'},
     {head:'Who installs',cell:l=>stk(['Team',dSel(l,'installation_team',INSTALL_TEAMS)],['Site engineer',dEng(l)])}
   ],
   cust:[

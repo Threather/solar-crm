@@ -330,7 +330,12 @@ function asTurnText(r){
    passed), one row each, typed straight into the table and saved on change
    like EDC > Edit EDC. Admin and the manager edit every row, sales their own
    customers - leads_update already limits sales to those. */
-const AI_COLS=[['service_checkup_date','Check-up due','date'],['service_clean_date','Clean due','date'],
+/* 2 Dec 2026 (client): Contact date after Installed, and how many check-ups
+   and cleans the agreement gives, each before its own due date. The qty is
+   admin's to type; a contact date also writes a dated remark, so every call
+   stays on record while the table shows the last one. */
+const AI_COLS=[['service_contact_date','Contact date','date'],['service_checkup_qty','Qty check-up','qty'],['service_checkup_date','Check-up due','date'],
+  ['service_clean_qty','Qty clean','qty'],['service_clean_date','Clean due','date'],
   ['service_general_note','General information or issue','text'],['service_technical_note','Technical issue','text'],['service_other_note','Other','text']];
 const aiCan=l=>['admin','manager'].includes(ME.role)||(ME.role==='sales'&&l.assigned_to===ME.id);
 const aiToday=()=>localDay(new Date());
@@ -371,8 +376,9 @@ function aiRows(){
   return rows;
 }
 function aiCell(l,[k,,t]){
-  const v=l[k]||'', dis=aiCan(l)?'':' disabled';
-  if(t==='date'){const cls=aiOver(v)?' class="aiover"':'';
+  const v=l[k]??'', dis=aiCan(l)&&(t!=='qty'||ME.role==='admin')?'':' disabled';
+  if(t==='qty')return `<td class="aiqty"><input type="text" inputmode="numeric" value="${esc(String(v))}"${dis} oninput="numIn(this,true)" onchange="aiSave('${l.id}','${k}',this)"></td>`;
+  if(t==='date'){const cls=k!=='service_contact_date'&&aiOver(v)?' class="aiover"':'';
     return `<td class="nowrap"><input type="date"${cls} value="${esc(v)}"${dis} onchange="aiSave('${l.id}','${k}',this)"></td>`;}
   return `<td><textarea rows="2"${dis} onchange="aiSave('${l.id}','${k}',this)">${esc(v)}</textarea></td>`;
 }
@@ -393,14 +399,17 @@ function aiDraw(){
 }
 async function aiSave(id,k,el){
   const l=AIROWS.find(x=>x.id===id);if(!l||!aiCan(l))return;
-  const v=el.value.trim()||null;
+  const qty=k.endsWith('_qty');
+  if(qty&&ME.role!=='admin')return;
+  const v=qty?(el.value.trim()===''?null:parseInt(el.value,10)):(el.value.trim()||null);
   const {data,error}=await sb.from('leads').update({[k]:v}).eq('id',id).select('id');
   if(error||!data||!data.length){toast('Could not save. '+(error?why(error):'Not allowed for this customer.'));el.value=l[k]||'';return;}
   l[k]=v;
-  if(el.type==='date')el.classList.toggle('aiover',aiOver(v));
+  if(k==='service_contact_date'&&v)logActivity(id,'note',null,null,'After installation contact: '+fmtDate(v),v);
+  else if(el.type==='date')el.classList.toggle('aiover',aiOver(v));
   toast('Saved');
 }
 function exportAfterInst(){
   downloadCSV('after-installation',['Ref ID','Customer','Phone','Sale engineer','Installed',...AI_COLS.map(c=>c[1])],
-    aiRows().map(l=>[l.ref_id,l.customer_name,l.phone,staffName(l.assigned_to),localDay(instDoneOn(l)),...AI_COLS.map(c=>l[c[0]]||'')]));
+    aiRows().map(l=>[l.ref_id,l.customer_name,l.phone,staffName(l.assigned_to),localDay(instDoneOn(l)),...AI_COLS.map(c=>l[c[0]]??'')]));
 }

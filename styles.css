@@ -1392,6 +1392,11 @@ table.inctable thead th{background:#1f2328;color:#fff}
 .caloff{z-index:2;background:repeating-linear-gradient(135deg,rgba(255,255,255,.72) 0 4px,rgba(255,255,255,.5) 4px 8px)}
 .offrow{display:flex;align-items:center;gap:14px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px}
 .offrow span:nth-child(2){flex:1}
+.visrow{display:grid;grid-template-columns:56px 1fr 1fr 24px;gap:6px 8px;align-items:center;margin-bottom:10px}
+.visrow input,.visrow select{min-width:0}
+.visrow select{grid-column:2/4;grid-row:2}
+.visrow .lsx{grid-column:4;grid-row:1}
+.visrow b{font-size:12px;color:var(--ink-2)}
 .offadd{display:flex;gap:8px;margin-top:8px;align-items:center}
 .offadd input,.offadd select{width:auto}
 .calpopbg{position:fixed;inset:0;z-index:300;background:rgba(26,23,20,.4);display:grid;place-items:center;padding:16px}
@@ -1490,6 +1495,7 @@ tr.edcoff td:not(:first-child):not(:nth-child(2)){opacity:.4}
 .aitable textarea{min-width:170px;font-size:12px;padding:6px 8px}
 .aitable input[type=date]{min-width:130px}
 .aitable input.aiover{border-color:var(--warn);background:#fdf6e6;color:#7a5a12}
+.aitable td.aiqty input{width:52px;text-align:center}
 
 /* viewer (2 Dec 2026): every button that writes is greyed and cannot be pressed, like the locked boxes; the database refuses it anyway */
 body.viewer [onclick^="addExpected("],

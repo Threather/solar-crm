@@ -13,9 +13,19 @@ const edcSeenOn=l=>l.edc_inspection_date||l.edc_pp_date||l.edc_provincial_date||
 /* Installation finished: the confirmation is the truth. The planned end date
    is a fallback for deals recorded before confirming existed, but only once
    it has actually passed — an end date next week is a booking, not a finish. */
+/* With several visits (2 Dec 2026) the job is finished only when the last
+   visit is: a confirmation counts only if made on or after the last visit's
+   start, and a later visit with no end date means it is still on site. */
 const instDoneOn=l=>{
+  const v=instVisits(l), today=localDay(new Date());
+  if(v.length>1){
+    const lastStart=v[v.length-1].start, end=instLastEnd(l);
+    const conf=l.installation_confirmed_at&&localDay(l.installation_confirmed_at)>=lastStart?l.installation_confirmed_at:null;
+    if(conf)return conf;
+    return end&&end<=today?end:null;
+  }
   if(l.installation_confirmed_at)return l.installation_confirmed_at;
-  if(l.installation_end&&localDay(l.installation_end)<=localDay(new Date()))return l.installation_end;
+  if(l.installation_end&&localDay(l.installation_end)<=today)return l.installation_end;
   return null;
 };
 
@@ -24,13 +34,13 @@ async function renderOpsReport(){
   const offs=offByLead(await offRows());
   /* installation duration is days actually worked: rest days and days not
      worked come off, a whole day counts 1 and a Saturday 0.5 (4 Nov 2026) */
-  const instWorked=l=>l.installation_start&&instDoneOn(l)?workedDays(offs[l.id],localDay(l.installation_start),localDay(instDoneOn(l))):null;
+  const instWorked=l=>l.installation_start&&instDoneOn(l)?leadWorkedDays(l,offs[l.id],instDoneOn(l)):null;
   const range=repRange(REPPERIOD);
-  const teams=[...new Set(rows.map(l=>l.installation_team).filter(Boolean))].sort();
+  const teams=[...new Set(rows.flatMap(l=>instTeams(l)).filter(Boolean))].sort();
   /* the panel below names a "No team yet" bucket, so the filter can pick it */
   const f=!REPFILTER.team?rows
-    :REPFILTER.team==='__none'?rows.filter(l=>!l.installation_team)
-    :rows.filter(l=>l.installation_team===REPFILTER.team);
+    :REPFILTER.team==='__none'?rows.filter(l=>instTeams(l).includes(''))
+    :rows.filter(l=>instTeams(l).includes(REPFILTER.team));
 
   /* a project is a Full package deal; a service deal never counts as one
      (client, 14 Oct 2026). EDC Pending Submit counts installed jobs only (client, 14 Oct 2026). */
@@ -97,7 +107,7 @@ async function renderOpsReport(){
   /* BOQ released to the kit arriving on site (27 Sep 2026); a delivery date still
      ahead is a booking, as with installation */
   /* the rows behind each figure, for Export Excel */
-  const xl=l=>({Ref:l.ref_id||'',Customer:l.customer_name||'',Team:l.installation_team||'',
+  const xl=l=>({Ref:l.ref_id||'',Customer:l.customer_name||'',Team:l.installation_team||'',Visits:visitsWord(l),
     'BOQ date':l.boq_date||'','Delivery':l.delivery_date||'','Installation start':l.installation_start?localDay(l.installation_start):'',
     'Installation done':instDoneOn(l)?localDay(instDoneOn(l)):'','EDC submitted':edcSentOn(l)?localDay(edcSentOn(l)):'',
     'EDC inspected':edcSeenOn(l)?localDay(edcSeenOn(l)):''});
@@ -153,9 +163,11 @@ async function renderOpsReport(){
      lot, filter and finished jobs included. */
   /* only jobs started and not finished, as of today (client, 30 Oct 2026) */
   const teamJobs=active.filter(l=>l.installation_start&&localDay(l.installation_start)<=today);
-  const teamRows=teams.map(t=>[t,teamJobs.filter(l=>l.installation_team===t).length])
-    .concat(teamJobs.some(l=>!l.installation_team)
-      ?[['No team yet',teamJobs.filter(l=>!l.installation_team).length]]:[])
+  /* the team on site today; between visits, the team of the visit just done */
+  const teamNow=l=>{const v=instVisits(l);const x=instOnDay(l,today)||v.filter(y=>y.start<=today).pop();return x?x.team:'';};
+  const teamRows=teams.map(t=>[t,teamJobs.filter(l=>teamNow(l)===t).length])
+    .concat(teamJobs.some(l=>!teamNow(l))
+      ?[['No team yet',teamJobs.filter(l=>!teamNow(l)).length]]:[])
     .filter(r=>r[1]>0).sort((a,b)=>b[1]-a[1]);
   const teamTotal=teamRows.reduce((a,r)=>a+r[1],0);
   /* the categorical set, not steps of one ramp - the last three used to be

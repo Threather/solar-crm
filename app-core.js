@@ -341,6 +341,28 @@ function viewerWatch(){
     .observe(document.body,{childList:true,subtree:true});
 }
 /* roles that read and never work a lead: no lead window from a list */
+/* Installation visits (2 Dec 2026, client): one job can be installed in
+   several visits - product A on the 2nd-10th, product B on the 15th-20th -
+   each with its own team. Visit 1 stays in installation_start/end/team, so
+   everything that reads those still works; visits 2+ live in
+   leads.install_visits [{start,end,team}]. instVisits is the ONLY reader that
+   puts them together (council, 2 Dec 2026): every screen asks it. */
+const instVisits=l=>{
+  const v=[];
+  if(l&&l.installation_start)v.push({start:localDay(l.installation_start),end:l.installation_end?localDay(l.installation_end):null,team:l.installation_team||''});
+  (l&&Array.isArray(l.install_visits)?l.install_visits:[]).forEach(x=>{
+    if(x&&x.start)v.push({start:String(x.start).slice(0,10),end:x.end?String(x.end).slice(0,10):null,team:x.team||''});});
+  return v.sort((a,b)=>a.start.localeCompare(b.start));
+};
+/* the last visit's end, or null while any visit has no end date yet */
+const instLastEnd=l=>{const v=instVisits(l);if(!v.length||v.some(x=>!x.end))return null;
+  return v.map(x=>x.end).sort().pop();};
+/* every team that installs on this job, '' for a visit with no team yet */
+const instTeams=l=>[...new Set(instVisits(l).map(x=>x.team))];
+/* the visit on site on a given day, if any */
+const instOnDay=(l,d)=>instVisits(l).find(x=>x.start<=d&&(!x.end||x.end>=d))||null;
+/* "2-10 Dec TiTi Team; 15-20 Dec Dina Team" for tables and exports */
+const visitsWord=l=>instVisits(l).map(x=>fmtDate(x.start)+(x.end?' to '+fmtDate(x.end):'')+(x.team?' '+x.team:'')).join('; ');
 const viewOnly=()=>['finance','procurement','site_engineer'].includes(ME.role);
 /* where a role lands when it has no Today page */
 const homeRoute=()=>['procurement','site_engineer'].includes(ME.role)?'salesrep':'home';
