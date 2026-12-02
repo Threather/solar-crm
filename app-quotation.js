@@ -44,7 +44,7 @@ const QT_KM={
       :/rc|awning|concrete/i.test(r)?' សម្រាប់ដំបូលបេតុង':/ground/i.test(r)?' សម្រាប់ជើងទម្រលើដី':'')];},
   s3:'គ្រឿងបង្គុំប្រព័ន្ធអគ្គិសនី',
   /* bold parts and brands from the client's own marked-up sheet (2 Dec 2026) */
-  elec:['ប្រអប់រត់ខ្សែភ្លើង, ទុយោការពារខ្សែភ្លើង <b>(ជីប ម៉ុង) (Chip Mong)</b>','ខ្សែ <b>AC (1x1C-16mm2) ប្រវែង 3.5m</b> ពីទូរឌឺសង់ទ័រ',
+  elec:['ប្រអប់រត់ខ្សែភ្លើង, ទុយោការពារខ្សែភ្លើង <b>(ជីប ម៉ុង)</b>','ខ្សែ <b>AC (1x1C-16mm2) ប្រវែង 3.5m</b> ពីទូរឌឺសង់ទ័រ',
     'ខ្សែដី <b>(1x1C-6mm2) 100m</b> សម្រាប់ផ្ទាំងសូឡា និង អាំងវែទ័រ','ខ្សែ <b>DC (ការពារពីកាំរស្មី UV-4mm2) 240m</b>',
     'ទូរភ្លើង AC/DC','ឌីសុងទ័រ <b>AC (Chint)</b> / ឌីសុងទ័រ <b>DC (Suntree)</b>','<b>SPD DC &amp; AC (Chint)</b>','<b>ATS</b>'],
   elecWty:'ធានារយៈពេល 2ឆ្នាំ', brandOnly:true,
@@ -121,8 +121,10 @@ const QT_EN={
   unitPanel:'pcs', unitPiece:'pcs', unitSet:'set',
   mountLines:()=>['Solar mounting structure','End and mid clamps','Tile hooks and L-feet','Rail splices','Bolts…'],
   s3:'Electrical balance of system',
-  elec:['Cable trays and cable supports','AC cable, 3.5 m, from the solar board to the house distribution board',
-    'Earth cable, 100 m (for the solar panels and inverter)','DC cable, 240 m','AC/DC distribution box','AC/DC protection devices'],
+  /* the same lines as the Khmer, bold where the client marked it (2 Dec 2026) */
+  elec:['Cable trays and cable supports <b>(Chip Mong)</b>','<b>AC cable (1x1C-16mm2), 3.5 m</b> from the distribution board',
+    'Earth cable <b>(1x1C-6mm2), 100 m</b> for panels and inverter','<b>DC cable (UV protected, 4mm2), 240 m</b>','AC/DC distribution box',
+    'Breakers <b>AC (Chint)</b> / <b>DC (Suntree)</b>','<b>SPD DC &amp; AC (Chint)</b>','<b>ATS</b>'],
   elecWty:'', brandOnly:false,
   payHead:'*Payment terms:',
   pay1:'A. 40% on the day the customer signs this quotation',
