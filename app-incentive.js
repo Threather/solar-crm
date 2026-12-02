@@ -74,11 +74,17 @@ async function renderIncentive(){
   const admin=ME.role==='admin';
 
   const [leads,profR,payR]=await Promise.all([fetchLeads(q=>q),
-    sb.from('profiles').select('*').in('role',['sales','manager']).order('full_name'),
+    sb.from('profiles').select('*').order('full_name'),
     rowsOf(()=>sb.from('lead_payments').select('id,lead_id,amount_usd,paid_on,count_month').order('id'))]);
   const byLead={};leads.forEach(l=>byLead[l.id]=l);
   const pays=payR.data||[];
-  const profs=profR.data||[];
+  const allProfs=profR.data||[];
+  /* the scheme is sales and managers; anyone else holding a lead that was
+     paid this month (Han, admin since 17 Nov) is listed too, so the sheet
+     adds up to the month's collection - his payout stays $0 (2 Dec 2026) */
+  const paidHolders=new Set(pays.filter(p=>localDay(countDay(p)).slice(0,7)===INCMONTH.slice(0,7))
+    .map(p=>(byLead[p.lead_id]||{}).assigned_to).filter(Boolean));
+  const profs=allProfs.filter(p=>['sales','manager'].includes(p.role)||paidHolders.has(p.id));
   /* everyone in the scheme: active sales and managers, plus anyone holding
      collection this month or marked excluded, so the sheet names them */
   const m=INCMONTH;
