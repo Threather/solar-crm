@@ -332,7 +332,9 @@ async function mgmtCompute(P,R,PW){
   const stageAt=l=>{const ms=(movesBy[l.id]||[]).filter(m=>localDay(m.created_at)<=today).sort((a,b)=>a.created_at.localeCompare(b.created_at));
     return ms.length&&TERMINAL.includes(l.stage_code)?ms[ms.length-1].to_stage:ms.length&&localDay(l.stage_entered_at||'')>today?ms[ms.length-1].to_stage:l.stage_code;};
   const endOk=l=>localDay(l.stage_entered_at||dayOf(l))<=today;
-  const lostSet=qualSet.filter(l=>l.stage_code===LOST&&inWin(l.stage_entered_at)&&endOk(l));
+  /* every Closed-Lost in the range (Kevin, 2 Dec 2026): dark = the lead came
+     in this period, light = it came in earlier and was lost now */
+  const lostSet=rows.filter(l=>isClosedLost(l)&&inWin(l.stage_entered_at)&&endOk(l));
   /* In progress = every lead qualified by the last day shown and still open
      on it, whenever it qualified (Kevin, 6 Oct 2026). It used to take only
      the range's own qualified, so September's 44 open leads vanished from
@@ -434,7 +436,7 @@ async function mgmtCompute(P,R,PW){
       +ledger(parts.map(([k,v,c])=>[k,cash(v),Math.round(v/tot*100)+'%',c]))+`</div>`);};
   const moneyAxis=v=>!v?'$0':v>=1000?'$'+(v/1000)+'k':'$'+v;
 
-  return {bA,byMonth,cash,colOf,collCols,collected,contactAvg,contactedOf,convMonths,dN,dayKey,dayLabel,dayNow,days,dim,disqInWin,expThisSum,expected,feedback,first,flowLabels,fmtDay,got,handled,isNew,lN,leadRow,leadTarget,lostAfter,lostBefore,lostInWin,lostSet,lostUnknown,madeIn,mktDay,mktLeads,moneyPie,monthLong,months,mtdCollected,nameOf,notYet,oneMonth,open,pE,pN,paidIn,pct2,people,per,prevM,prevWord,progSet,qN,qualDay,qualIn,qualLabels,qualSet,qualified,quotRows,range,rangeWord,reasons,remaining,runRate,sheetsOf,split,stageAt,summary,target,tcvBy,tcvPeople,thisM,today,typeOf,typePeople,wE,wN,won,wonSet};
+  return {bA,byMonth,cash,colOf,collCols,collected,contactAvg,contactedOf,convMonths,dN,dayKey,dayLabel,dayNow,days,dim,disqInWin,expThisSum,expected,feedback,first,flowLabels,fmtDay,got,handled,isNew,lE,lN,leadRow,leadTarget,lostAfter,lostBefore,lostInWin,lostSet,lostUnknown,madeIn,mktDay,mktLeads,moneyPie,monthLong,months,mtdCollected,nameOf,notYet,oneMonth,open,pE,pN,paidIn,pct2,people,per,prevM,prevWord,progSet,qN,qualDay,qualIn,qualLabels,qualSet,qualified,quotRows,range,rangeWord,reasons,remaining,runRate,sheetsOf,split,stageAt,summary,target,tcvBy,tcvPeople,thisM,today,typeOf,typePeople,wE,wN,won,wonSet};
 }
 
 async function renderMgmtReport(){
@@ -442,7 +444,7 @@ async function renderMgmtReport(){
     $('main').innerHTML=blank('Not your report','The management dashboard is for the manager and admin.');
     return;
   }
-  const {bA,byMonth,cash,colOf,collCols,collected,contactAvg,contactedOf,convMonths,dN,dayKey,dayLabel,dayNow,days,dim,disqInWin,expThisSum,expected,feedback,first,flowLabels,fmtDay,got,handled,isNew,lN,leadRow,leadTarget,lostAfter,lostBefore,lostInWin,lostSet,lostUnknown,madeIn,mktDay,mktLeads,moneyPie,monthLong,months,mtdCollected,nameOf,notYet,oneMonth,open,pE,pN,paidIn,pct2,people,per,prevM,prevWord,progSet,qN,qualDay,qualIn,qualLabels,qualSet,qualified,quotRows,range,rangeWord,reasons,remaining,runRate,sheetsOf,split,stageAt,summary,target,tcvBy,tcvPeople,thisM,today,typeOf,typePeople,wE,wN,won,wonSet}=await mgmtCompute(REPPERIOD,repRange(REPPERIOD),repPeriodWord());
+  const {bA,byMonth,cash,colOf,collCols,collected,contactAvg,contactedOf,convMonths,dN,dayKey,dayLabel,dayNow,days,dim,disqInWin,expThisSum,expected,feedback,first,flowLabels,fmtDay,got,handled,isNew,lE,lN,leadRow,leadTarget,lostAfter,lostBefore,lostInWin,lostSet,lostUnknown,madeIn,mktDay,mktLeads,moneyPie,monthLong,months,mtdCollected,nameOf,notYet,oneMonth,open,pE,pN,paidIn,pct2,people,per,prevM,prevWord,progSet,qN,qualDay,qualIn,qualLabels,qualSet,qualified,quotRows,range,rangeWord,reasons,remaining,runRate,sheetsOf,split,stageAt,summary,target,tcvBy,tcvPeople,thisM,today,typeOf,typePeople,wE,wN,won,wonSet}=await mgmtCompute(REPPERIOD,repRange(REPPERIOD),repPeriodWord());
   $('main').innerHTML=repBar('Management dashboard')+`
     <div class="mg-head">
       <img src="img/logo.png" alt="Solarworks" onerror="this.remove()">
@@ -484,11 +486,11 @@ async function renderMgmtReport(){
          sheets:sheetsOf({'Raw Lead':got,'Qualified':qualSet.filter(isNew),'Disqualified':disqInWin.filter(isNew),'Not yet qualify':notYet}),
          cap:'All five channels · leads that came in '+per})}
       ${groupChart(qualLabels,
-        [{name:'Lead came in earlier (light)',color:['var(--c-qual-2)','var(--c-won-2)','var(--c-lost-2)','var(--c-active-2)'],values:[0,wE,0,pE]},
+        [{name:'Lead came in earlier (light)',color:['var(--c-qual-2)','var(--c-won-2)','var(--c-lost-2)','var(--c-active-2)'],values:[0,wE,lE,pE]},
          {name:'Lead came in this period (dark)',color:['var(--c-qual)','var(--c-won)','var(--c-lost)','var(--c-active)'],values:[qN,wN,lN,pN]}],
         {title:'Qualified leads',stacked:true,compact:true,
-         sheets:sheetsOf({'Qualified':qualSet.filter(isNew),'Closed-Won':wonSet,'Closed-Lost':lostSet.filter(isNew),'In progress':progSet}),
-         cap:'Qualified and Closed-Lost: leads that came in '+per+' · Closed-Won and In progress include older leads'})}
+         sheets:sheetsOf({'Qualified':qualSet.filter(isNew),'Closed-Won':wonSet,'Closed-Lost':lostSet,'In progress':progSet}),
+         cap:'Qualified: leads that came in '+per+' · Closed-Won, Closed-Lost and In progress include older leads'})}
     </div>
 
     <div class="homegrid three mgrid">
