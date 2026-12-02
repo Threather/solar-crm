@@ -369,7 +369,7 @@ async function exportSalesIncentive(){
   if(!INCDATA||INCDATA.agent){toast('Nothing to export');return;}
   try{await loadExcelJS();}catch(e){toast('Could not load the Excel writer');return;}
   const {m,cur,rows,holdCols,nextPaid,leads,byLead,pays}=INCDATA;
-  const wb=new ExcelJS.Workbook();
+  const wb=new ExcelJS.Workbook();wb.calcProperties.fullCalcOnLoad=true;
   /* Summary - the client's payout sheet */
   const ws=wb.addWorksheet('Summary');
   const heads=['NO','NAME','POSITION','JOIN DATE','TOTAL PAYMENT COLLECTION','% OF TEAM SALES','TOTAL SALES INCENTIVE',
@@ -391,19 +391,19 @@ async function exportSalesIncentive(){
   const f=(formula,result)=>({formula,result});
   rows.forEach((r,i)=>{const row=ws.getRow(7+i), n=7+i, han=isHanRow(r);
     const g=r.exclude?f('0',0):f(`(${REST}*F${n}${r.isManager?'+'+OVR:''})*${r.rate}`,r.earned);
-    const nextV=nextPaid===holdCols[0]?null:(nextPaid.by[r.id]||0);
+    const nextCol=ws.getColumn(10+holdCols.indexOf(nextPaid)).letter;
     row.values=[i+1,r.name,r.position,r.joined?new Date(r.joined+'T00:00:00Z'):'-',
       f(`SUMIF(Payments!$D:$D,B${n},Payments!$E:$E)`,r.collection),
       f(`IF(${TOT}=0,0,E${n}/${TOT})`,r.share), g,
       han?0:f(`G${n}-G${n}*${HELD}`,r.paidNow),
-      han?0:f(nextV==null?`H${n}+G${n}*${HELD}`:`H${n}+${nextV}`,r.paidNow+(nextPaid.by[r.id]||0))]
+      han?0:f(`H${n}+${nextCol}${n}`,r.paidNow+(nextPaid.by[r.id]||0))]
       .concat(holdCols.map((c,k)=>han?0:k===0?f(`G${n}*${HELD}`,r.held):(c.by[r.id]||0)))
       .concat([r.exclude?'Excluded from Incentive':r.onProb?'Probation '+Math.round(r.rate*100)+'%':'']);
     row.eachCell({includeEmpty:true},(c,ci)=>{c.border=XL_THIN;if(ci>=5&&ci<N&&ci!==6)c.numFmt=MONEY;});
     row.getCell(6).numFmt='0.00%';row.getCell(4).numFmt='m/d/yyyy';});
   const tot=ws.getRow(tr);
   tot.getCell(1).value='TOTAL';ws.mergeCells(tr,1,tr,4);
-  for(let c=5;c<N;c++){const L=ws.getColumn(c).letter;tot.getCell(c).value={formula:`SUM(${L}7:${L}${tr-1})`};tot.getCell(c).numFmt=c===6?'0%':MONEY;}
+  for(let c=5;c<N;c++){const L=ws.getColumn(c).letter;{let sm=0;for(let i=7;i<tr;i++){const v=ws.getCell(i,c).value;sm+=Number(v&&typeof v==='object'?v.result:v)||0;}tot.getCell(c).value={formula:`SUM(${L}7:${L}${tr-1})`,result:sm};}tot.getCell(c).numFmt=c===6?'0%':MONEY;}
   tot.eachCell({includeEmpty:true},c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill=XL_DARK;});
   const t=cur.tier;
   [['Total payment collection',f('SUM(Payments!E:E)',cur.total),MONEY,'All payments counted this month (Payments sheet)'],
@@ -481,7 +481,7 @@ async function exportAgentIncentive(){
   try{await loadExcelJS();}catch(e){toast('Could not load the Excel writer');return;}
   const {rows,won,amt,nameOf,from,to}=INCDATA;
   const span=monUpper(from).slice(0,3)+'-'+from.slice(0,4)+' TO '+monUpper(to).slice(0,3)+'-'+to.slice(0,4);
-  const wb=new ExcelJS.Workbook();
+  const wb=new ExcelJS.Workbook();wb.calcProperties.fullCalcOnLoad=true;
   const ws=wb.addWorksheet('Agent Commission');
   const heads=['No','Name','# of Case Closed','Total Amount','Commission %','Incentive Received','Bank Name','Account Name','Account Number','Remark'];
   ws.columns=[6,20,14,16,14,18,14,22,18,18].map(w=>({width:w}));
