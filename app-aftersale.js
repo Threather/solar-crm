@@ -337,6 +337,24 @@ function asTurnText(r){
 const AI_COLS=[['service_contact_date','Contact date','date'],['service_checkup_qty','Qty check-up','qty'],['service_checkup_date','Check-up due','date'],
   ['service_clean_qty','Qty clean','qty'],['service_clean_date','Clean due','date'],
   ['service_general_note','General information or issue','text'],['service_technical_note','Technical issue','text'],['service_other_note','Other','text']];
+/* heading filters, like Excel (2 Dec 2026): one reader per column, ticks in AIHF */
+const aiMon=d=>d?monthName(String(d).slice(0,7)):'Not set';
+const AI_HF={eng:['Sale engineer',l=>staffName(l.assigned_to)],inst:['Installed',l=>aiMon(localDay(instDoneOn(l)))],
+  service_contact_date:['Contact date',l=>aiMon(l.service_contact_date)],
+  service_checkup_qty:['Qty check-up',l=>l.service_checkup_qty==null?'Not set':String(l.service_checkup_qty)],
+  service_checkup_date:['Check-up due',l=>aiMon(l.service_checkup_date)],
+  service_clean_qty:['Qty clean',l=>l.service_clean_qty==null?'Not set':String(l.service_clean_qty)],
+  service_clean_date:['Clean due',l=>aiMon(l.service_clean_date)],
+  service_general_note:['General information or issue',l=>l.service_general_note?'Written':'Empty'],
+  service_technical_note:['Technical issue',l=>l.service_technical_note?'Written':'Empty'],
+  service_other_note:['Other',l=>l.service_other_note?'Written':'Empty']};
+let AIHF={};
+function aiHead(k,label){const c=AI_HF[k];return c?hfHead(label,(AIHF[k]||[]).length,`aiHfOpen(event,'${k}')`):esc(label);}
+function aiHfOpen(ev,k){
+  const keep=AIHF[k];AIHF[k]=[];const base=aiRows();AIHF[k]=keep;
+  const n={};base.forEach(l=>{const v=AI_HF[k][1](l);n[v]=(n[v]||0)+1;});
+  hfOpen(ev,{title:AI_HF[k][0],values:Object.entries(n).sort((a,b)=>String(a[0]).localeCompare(String(b[0]),undefined,{numeric:true})),
+    selected:AIHF[k]||[],apply:v=>{AIHF[k]=v;aiDraw();}});}
 const aiCan=l=>['admin','manager'].includes(ME.role)||(ME.role==='sales'&&l.assigned_to===ME.id);
 const aiToday=()=>localDay(new Date());
 const aiMonth=()=>aiToday().slice(0,7);
@@ -364,6 +382,7 @@ async function renderAfterInst(){
       <span class="spacer"></span>
       <button class="btn-line" onclick="exportAfterInst()">Export CSV</button>
     </div>
+    <div id="ai-chips"></div>
     <div class="tablewrap" id="ai-wrap"></div>`;
   aiDraw();
 }
@@ -371,6 +390,7 @@ function aiRows(){
   let rows=AIROWS;
   if(AIF.due==='over')rows=rows.filter(l=>aiOver(l.service_checkup_date)||aiOver(l.service_clean_date));
   if(AIF.due==='month')rows=rows.filter(l=>aiThisMonth(l.service_checkup_date)||aiThisMonth(l.service_clean_date));
+  Object.entries(AIHF).forEach(([k,v])=>{if(v&&v.length)rows=rows.filter(l=>v.includes(AI_HF[k][1](l)));});
   if(AIF.q){const q=AIF.q.toLowerCase();
     rows=rows.filter(l=>[l.customer_name,l.ref_id,l.phone].some(v=>String(v||'').toLowerCase().includes(q)));}
   return rows;
@@ -386,10 +406,11 @@ function aiDraw(){
   const box=$('ai-wrap');if(!box)return;
   document.querySelectorAll('#ai-due button').forEach(b=>b.classList.toggle('on',b.getAttribute('onclick').includes(`'${AIF.due}'`)));
   const rows=aiRows();
+  const ch=$('ai-chips');if(ch)ch.innerHTML=hfChips(Object.keys(AI_HF).map(k=>[AI_HF[k][0],AIHF[k],`AIHF['${k}']=[];aiDraw()`]),'AIHF={};aiDraw()');
   if(!rows.length){box.innerHTML=blank(AIROWS.length?'No matches':'No finished installation yet',
     AIROWS.length?'Nothing fits the search or the filter.':'A job appears here once its installation is finished.');return;}
   box.innerHTML=`<table class="table-compact aitable"><thead><tr><th class="rowno">No</th><th>Ref ID</th><th>Customer</th><th>Phone</th>
-    <th>Sale engineer</th><th>Installed</th>${AI_COLS.map(c=>`<th>${esc(c[1])}</th>`).join('')}</tr></thead><tbody>`
+    <th>${aiHead('eng','Sale engineer')}</th><th>${aiHead('inst','Installed')}</th>${AI_COLS.map(c=>`<th>${aiHead(c[0],c[1])}</th>`).join('')}</tr></thead><tbody>`
     +rows.map((l,i)=>`<tr><td class="rowno">${i+1}</td><td class="refid">${esc(l.ref_id||'—')}</td>
       <td><b class="nm">${esc(l.customer_name||'—')}</b></td>
       <td class="phone">${l.phone?phoneCell(l.phone):'<span class="quiet">—</span>'}</td>
