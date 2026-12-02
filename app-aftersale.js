@@ -337,14 +337,23 @@ function asTurnText(r){
 const AI_COLS=[['service_contact_date','Contact date','date'],['service_checkup_qty','Qty check-up','qty'],['service_checkup_date','Check-up due','date'],
   ['service_clean_qty','Qty clean','qty'],['service_clean_date','Clean due','date'],
   ['service_general_note','General information or issue','text'],['service_technical_note','Technical issue','text'],['service_other_note','Other','text']];
+/* More than one date per row (client, 2 Dec 2026): Check-up due and Clean due
+   show as many boxes as their Qty says; Contact date grows with its (+). The
+   first date stays in its own column, the rest in service_*_more. */
+const AI_MORE={service_contact_date:'service_contact_more',service_checkup_date:'service_checkup_more',service_clean_date:'service_clean_more'};
+const AI_QTY={service_checkup_date:'service_checkup_qty',service_clean_date:'service_clean_qty'};
+const aiMoreOf=(l,k)=>Array.isArray(l[AI_MORE[k]])?l[AI_MORE[k]]:[];
+const aiBoxes=(l,k)=>AI_QTY[k]?Math.max(1,Number(l[AI_QTY[k]])||1):1+aiMoreOf(l,k).length;
+const aiDates=(l,k)=>[l[k]||null,...Array.from({length:aiBoxes(l,k)-1},(_,i)=>aiMoreOf(l,k)[i]||null)].filter(Boolean);
+const aiDue=l=>[...aiDates(l,'service_checkup_date'),...aiDates(l,'service_clean_date')];
 /* heading filters, like Excel (2 Dec 2026): one reader per column, ticks in AIHF */
 const aiMon=d=>d?monthName(String(d).slice(0,7)):'Not set';
 const AI_HF={eng:['Sale engineer',l=>staffName(l.assigned_to)],inst:['Installed',l=>aiMon(localDay(instDoneOn(l)))],
-  service_contact_date:['Contact date',l=>aiMon(l.service_contact_date)],
+  service_contact_date:['Contact date',l=>{const d=aiDates(l,'service_contact_date');return d.length?d.map(aiMon):'Not set';}],
   service_checkup_qty:['Qty check-up',l=>l.service_checkup_qty==null?'Not set':String(l.service_checkup_qty)],
-  service_checkup_date:['Check-up due',l=>aiMon(l.service_checkup_date)],
+  service_checkup_date:['Check-up due',l=>{const d=aiDates(l,'service_checkup_date');return d.length?d.map(aiMon):'Not set';}],
   service_clean_qty:['Qty clean',l=>l.service_clean_qty==null?'Not set':String(l.service_clean_qty)],
-  service_clean_date:['Clean due',l=>aiMon(l.service_clean_date)],
+  service_clean_date:['Clean due',l=>{const d=aiDates(l,'service_clean_date');return d.length?d.map(aiMon):'Not set';}],
   service_general_note:['General information or issue',l=>l.service_general_note?'Written':'Empty'],
   service_technical_note:['Technical issue',l=>l.service_technical_note?'Written':'Empty'],
   service_other_note:['Other',l=>l.service_other_note?'Written':'Empty']};
@@ -352,7 +361,7 @@ let AIHF={};
 function aiHead(k,label){const c=AI_HF[k];return c?hfHead(label,(AIHF[k]||[]).length,`aiHfOpen(event,'${k}')`):esc(label);}
 function aiHfOpen(ev,k){
   const keep=AIHF[k];AIHF[k]=[];const base=aiRows();AIHF[k]=keep;
-  const n={};base.forEach(l=>{const v=AI_HF[k][1](l);n[v]=(n[v]||0)+1;});
+  const n={};base.forEach(l=>{[...new Set([].concat(AI_HF[k][1](l)))].forEach(v=>{n[v]=(n[v]||0)+1;});});
   hfOpen(ev,{title:AI_HF[k][0],values:Object.entries(n).sort((a,b)=>String(a[0]).localeCompare(String(b[0]),undefined,{numeric:true})),
     selected:AIHF[k]||[],apply:v=>{AIHF[k]=v;aiDraw();}});}
 const aiCan=l=>['admin','manager'].includes(ME.role)||(ME.role==='sales'&&l.assigned_to===ME.id);
@@ -365,8 +374,8 @@ async function renderAfterInst(){
   if(VIEW!=='aftersale')return;
   AIROWS=won.filter(l=>hasPart(l,'Installation')&&instDoneOn(l))
     .sort((a,b)=>String(instDoneOn(b)).localeCompare(String(instDoneOn(a))));
-  const over=AIROWS.filter(l=>aiOver(l.service_checkup_date)||aiOver(l.service_clean_date)).length;
-  const month=AIROWS.filter(l=>aiThisMonth(l.service_checkup_date)||aiThisMonth(l.service_clean_date)).length;
+  const over=AIROWS.filter(l=>aiDue(l).some(aiOver)).length;
+  const month=AIROWS.filter(l=>aiDue(l).some(aiThisMonth)).length;
   const btn=(k,t)=>`<button class="${AIF.due===k?'on':''}" onclick="AIF.due='${k}';aiDraw()">${t}</button>`;
   $('main').style.maxWidth='none';
   $('main').innerHTML=asTabs()+`
@@ -388,9 +397,9 @@ async function renderAfterInst(){
 }
 function aiRows(){
   let rows=AIROWS;
-  if(AIF.due==='over')rows=rows.filter(l=>aiOver(l.service_checkup_date)||aiOver(l.service_clean_date));
-  if(AIF.due==='month')rows=rows.filter(l=>aiThisMonth(l.service_checkup_date)||aiThisMonth(l.service_clean_date));
-  Object.entries(AIHF).forEach(([k,v])=>{if(v&&v.length)rows=rows.filter(l=>v.includes(AI_HF[k][1](l)));});
+  if(AIF.due==='over')rows=rows.filter(l=>aiDue(l).some(aiOver));
+  if(AIF.due==='month')rows=rows.filter(l=>aiDue(l).some(aiThisMonth));
+  Object.entries(AIHF).forEach(([k,v])=>{if(v&&v.length)rows=rows.filter(l=>[].concat(AI_HF[k][1](l)).some(x=>v.includes(x)));});
   if(AIF.q){const q=AIF.q.toLowerCase();
     rows=rows.filter(l=>[l.customer_name,l.ref_id,l.phone].some(v=>String(v||'').toLowerCase().includes(q)));}
   return rows;
@@ -398,8 +407,11 @@ function aiRows(){
 function aiCell(l,[k,,t]){
   const v=l[k]??'', dis=aiCan(l)&&(t!=='qty'||ME.role==='admin')?'':' disabled';
   if(t==='qty')return `<td class="aiqty"><input type="text" inputmode="numeric" value="${esc(String(v))}"${dis} oninput="numIn(this,true)" onchange="aiSave('${l.id}','${k}',this)"></td>`;
-  if(t==='date'){const cls=k!=='service_contact_date'&&aiOver(v)?' class="aiover"':'';
-    return `<td class="nowrap"><input type="date"${cls} value="${esc(v)}"${dis} onchange="aiSave('${l.id}','${k}',this)"></td>`;}
+  if(t==='date'){
+    const due=k!=='service_contact_date', box=(val,i)=>`<input type="date"${due&&aiOver(val)?' class="aiover"':''} value="${esc(val||'')}"${dis} onchange="${i?`aiSaveMore('${l.id}','${k}',${i-1},this)`:`aiSave('${l.id}','${k}',this)`}">`;
+    const more=aiMoreOf(l,k), n=aiBoxes(l,k);
+    const plus=!due&&!dis?`<button class="aiplus" title="Add another contact date" onclick="aiAddContact('${l.id}')">+</button>`:'';
+    return `<td class="nowrap"><div class="aidates">${[v,...Array.from({length:n-1},(_,i)=>more[i])].map(box).join('')}${plus}</div></td>`;}
   return `<td><textarea rows="2"${dis} onchange="aiSave('${l.id}','${k}',this)">${esc(v)}</textarea></td>`;
 }
 function aiDraw(){
@@ -426,11 +438,29 @@ async function aiSave(id,k,el){
   const {data,error}=await sb.from('leads').update({[k]:v}).eq('id',id).select('id');
   if(error||!data||!data.length){toast('Could not save. '+(error?why(error):'Not allowed for this customer.'));el.value=l[k]||'';return;}
   l[k]=v;
+  if(qty){toast('Saved');aiDraw();return;}
   if(k==='service_contact_date'&&v)logActivity(id,'note',null,null,'After installation contact: '+fmtDate(v),v);
   else if(el.type==='date')el.classList.toggle('aiover',aiOver(v));
   toast('Saved');
 }
+async function aiSaveMore(id,k,i,el){
+  const l=AIROWS.find(x=>x.id===id);if(!l||!aiCan(l))return;
+  const mk=AI_MORE[k], arr=[...aiMoreOf(l,k)];
+  while(arr.length<i)arr.push(null);
+  arr[i]=el.value||null;
+  const {data,error}=await sb.from('leads').update({[mk]:arr}).eq('id',id).select('id');
+  if(error||!data||!data.length){toast('Could not save. '+(error?why(error):'Not allowed for this customer.'));el.value=aiMoreOf(l,k)[i]||'';return;}
+  l[mk]=arr;
+  if(k==='service_contact_date'&&el.value)logActivity(id,'note',null,null,'After installation contact: '+fmtDate(el.value),el.value);
+  else el.classList.toggle('aiover',aiOver(el.value));
+  toast('Saved');
+}
+/* (+) on Contact date: one more empty box, kept only once a date is typed in it */
+function aiAddContact(id){
+  const l=AIROWS.find(x=>x.id===id);if(!l)return;
+  l.service_contact_more=[...aiMoreOf(l,'service_contact_date'),null];aiDraw();
+}
 function exportAfterInst(){
   downloadCSV('after-installation',['Ref ID','Customer','Phone','Sale engineer','Installed',...AI_COLS.map(c=>c[1])],
-    aiRows().map(l=>[l.ref_id,l.customer_name,l.phone,staffName(l.assigned_to),localDay(instDoneOn(l)),...AI_COLS.map(c=>l[c[0]]??'')]));
+    aiRows().map(l=>[l.ref_id,l.customer_name,l.phone,staffName(l.assigned_to),localDay(instDoneOn(l)),...AI_COLS.map(c=>AI_MORE[c[0]]?aiDates(l,c[0]).join('; '):(l[c[0]]??''))]));
 }

@@ -1496,6 +1496,8 @@ tr.edcoff td:not(:first-child):not(:nth-child(2)){opacity:.4}
 .aitable input[type=date]{min-width:130px}
 .aitable input.aiover{border-color:var(--warn);background:#fdf6e6;color:#7a5a12}
 .aitable td.aiqty input{width:52px;text-align:center}
+.aidates{display:flex;flex-direction:column;gap:4px;align-items:flex-start;position:relative}
+.aiplus{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:12px;line-height:14px;padding:0;cursor:pointer;color:var(--ink-2)}
 
 /* viewer (2 Dec 2026): every button that writes is greyed and cannot be pressed, like the locked boxes; the database refuses it anyway */
 body.viewer [onclick^="addExpected("],
