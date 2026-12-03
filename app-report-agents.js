@@ -15,7 +15,7 @@ async function renderAgentReport(){
     repByIds(()=>sb.from('lead_payments').select('lead_id,amount_usd').order('id'),ids)]):[[],[],[]];
   const sale={},contract={},paid={};
   fins.forEach(f=>sale[f.lead_id]=Number(f.final_sale_usd||0));
-  finrows.forEach(f=>{if(f.contract_total_usd!=null)contract[f.lead_id]=Number(f.contract_total_usd)+coInt(f)+Number(f.vat_usd||0);});
+  finrows.forEach(f=>{if(f.contract_total_usd!=null)contract[f.lead_id]=Number(f.contract_total_usd);}); /* contract only (client, 3 Dec 2026) */
   pays.forEach(p=>paid[p.lead_id]=(paid[p.lead_id]||0)+Number(p.amount_usd||0));
   const won=l=>l.stage_code===WON;
   const sum=set=>({n:set.length,q:set.filter(l=>qualText(l)==='Qualified').length,
@@ -51,12 +51,18 @@ async function renderAgentReport(){
    Sales > Third Party: Staff, Non-Staff and Agent, each by the month the lead
    came in (lead date), within the report dates. Agent adds the agent's name.
    Leads received, qualified, Closed-Won, contract value of the won deals
-   (contract + interest) and what those customers have paid. Replaces the
+   (contract only since 3 Dec 2026) and what those customers have paid. Replaces the
    separate Agents report. */
 async function thirdPartyHtml(MONTHS){
   /* MoM: the same months as the other MoM tables, every one shown (28 Oct 2026) */
   const all=await fetchLeads(q=>q.eq('lead_channel','Third_Party'));
   const day=l=>localDay(l.lead_date||l.created_at);
+  /* every month from the first Third Party lead to the last month shown, so the
+     totals are the whole history (client, 3 Dec 2026) */
+  const endM=[...MONTHS].sort().pop();
+  const firstM=all.map(l=>day(l).slice(0,7)).filter(Boolean).sort()[0];
+  if(firstM&&endM&&firstM<endM){MONTHS=[];for(let m=firstM;m<=endM;){MONTHS.push(m);
+    let [y,mo]=m.split('-').map(Number);mo++;if(mo>12){mo=1;y++;}m=`${y}-${String(mo).padStart(2,'0')}`;}}
   const rows=all.filter(l=>MONTHS.includes(day(l).slice(0,7)));
   /* the agent summary adds up every lead an agent ever sent, so the money is
      read for those as well as for the months shown (12 Nov 2026) */
@@ -68,7 +74,7 @@ async function thirdPartyHtml(MONTHS){
     repByIds(()=>sb.from('lead_payments').select('lead_id,amount_usd').order('id'),ids)]):[[],[],[]];
   const sale={},contract={},paid={};
   fins.forEach(f=>sale[f.lead_id]=Number(f.final_sale_usd||0));
-  finrows.forEach(f=>{if(f.contract_total_usd!=null)contract[f.lead_id]=Number(f.contract_total_usd)+coInt(f)+Number(f.vat_usd||0);});
+  finrows.forEach(f=>{if(f.contract_total_usd!=null)contract[f.lead_id]=Number(f.contract_total_usd);}); /* contract only (client, 3 Dec 2026) */
   pays.forEach(p=>paid[p.lead_id]=(paid[p.lead_id]||0)+Number(p.amount_usd||0));
   const won=l=>l.stage_code===WON;
   const sum=set=>({n:set.length,q:set.filter(l=>qualText(l)==='Qualified').length,won:set.filter(won).length,
