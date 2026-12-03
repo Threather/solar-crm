@@ -1550,3 +1550,9 @@ body.viewer [onclick^="unlockCustomer("],
 body.viewer [onclick^="useCustomer("],
 body.viewer [onclick^="useQuot("],
 body.viewer #nav-new{opacity:.4!important;pointer-events:none!important;cursor:not-allowed!important;filter:grayscale(1)}
+
+/* Reports > Yearly: 14 columns fit the card at 1288px (3 Dec 2026) */
+.yeartable table{min-width:0}
+.yeartable th,.yeartable td{padding:6px 5px;font-size:12px}
+.yeartable td:first-child{white-space:normal;min-width:120px}
+

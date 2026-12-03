@@ -130,7 +130,7 @@ let REPSCOPE='', REPPERIOD='month', REPFILTER={person:'',team:'',channel:''};
 /* Which report a role may see, and which one exists yet. The reports land one
    at a time, so a scope whose renderer has not shipped is left out rather than
    offered as a button that opens a blank page. */
-const REP_RENDER={mgmt:'renderMgmtReport',sales:'renderSalesReport',ops:'renderOpsReport',mkt:'renderMktReport',agents:'renderAgentReport',compare:'renderCompareReport'};
+const REP_RENDER={mgmt:'renderMgmtReport',sales:'renderSalesReport',ops:'renderOpsReport',mkt:'renderMktReport',agents:'renderAgentReport',compare:'renderCompareReport',year:'renderYearReport'};
 function repScopes(){
   const s=[];
   /* the management board leads, and only for the two roles it is drawn for */
@@ -144,6 +144,8 @@ function repScopes(){
   /* Agents moved into Sales > Third Party (26 Oct 2026) */
   /* two whole months of Management side by side (23 Oct 2026) */
   /* Compare moved into Sales, after MoM (client, 28 Oct 2026) */
+  /* one calendar year, month by month (client, 3 Dec 2026) */
+  if(['manager','admin'].includes(ME.role))s.push(['year','Yearly']);
   return s.filter(([k])=>typeof window[REP_RENDER[k]]==='function');
 }
 /* Two presets and a pair of dates. A week and a month were guesses at which
