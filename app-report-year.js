@@ -50,7 +50,7 @@ async function renderYearReport(){
     else{r+=F[i].madeIn(m).length;q+=F[i].qualIn(m).length;}});return r?q/r*100:null;})();
   const pct=v=>v==null?'—':v.toFixed(2)+'%';
   const labels=months.map(m=>monthName(m).split(' ')[0]);
-  const col=k=>per.map(r=>r?Number(r[k]||0):null);
+  const col=k=>per.map(r=>r?Math.round(Number(r[k]||0)):null);
   const moneyAxis=v=>!v?'$0':v>=1000?'$'+(v/1000)+'k':'$'+v;
 
   const def=[['Raw lead (all channels)','raw','n'],['Raw lead (marketing)','mkt','n'],['Raw lead target','target','n'],
@@ -90,7 +90,7 @@ async function renderYearReport(){
     </div>
     <div class="homegrid mgrid cmpgrid2">
       ${groupChart(labels,[{name:'Contract value',color:'var(--viz-2)',values:col('tcv')},{name:'Payment collected',color:'var(--viz-1)',values:col('coll')}],
-        {title:'Money per month',compact:true,fmt:v=>cash(v),axisFmt:moneyAxis})}
+        {title:'Money per month',compact:true,noValues:true})}
       ${lineChart(labels,[{name:'Conversion',color:'var(--viz-1)',values:per.map(r=>r&&r.conv!=null?+r.conv.toFixed(2):null)}],
         {title:'Conversion % from raw lead to qualified lead',compact:true,values:true,fmt:v=>v.toFixed(2)+'%'})}
     </div>

@@ -899,7 +899,8 @@ function groupChart(labels,series,opts){
         else if(!o.noSide){let ty=Math.min(yy+h/2+3,sideY-(C?10:12));sideY=ty;
           bars+=`<text class="seglabel" x="${x+w+4}" y="${ty}" text-anchor="start" style="fill:var(--ink-2)">${v}${o.sideNames?' '+esc(sr.name):''}</text>`;}
       }
-      if(v>0&&!ST) bars+=`<text class="seglabel" x="${x+w/2}" y="${yy-4}" text-anchor="middle" style="fill:var(--ink-2)">${v}</text>`;
+      /* o.noValues: no figure over each bar, for money that would overlap (3 Dec 2026) */
+      if(v>0&&!ST&&!o.noValues) bars+=`<text class="seglabel" x="${x+w/2}" y="${yy-4}" text-anchor="middle" style="fill:var(--ink-2)">${v}</text>`;
       acc+=v;
     });
     /* a stacked column carries its own total above it, the way his sheet
