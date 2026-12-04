@@ -48,8 +48,9 @@ function incMonth(people,pays,byLead,m){
   const rows=people.map(p=>{
     const collection=col[p.id]||0, share=total?collection/total:0;
     const standard=rest*share+(p.isManager?override:0);
-    /* on probation for any part of the month (probation_until on or after its first day) */
-    const onProb=!!p.probation_until&&p.probation_until>=m;
+    /* on probation for the whole month: the month he passes is paid in full
+       (client, 4 Dec 2026: Reang passed 10 Nov, Nov full, Sep and Oct at 70%) */
+    const onProb=!!p.probation_until&&p.probation_until>=end;
     const rate=onProb&&p.probation_pct!=null?Number(p.probation_pct)/100:1;
     const earned=p.exclude?0:standard*rate;
     const held=earned*INCSET.held_pct/100;
