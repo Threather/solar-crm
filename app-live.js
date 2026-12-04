@@ -6,8 +6,10 @@
       never while someone is typing, has a lead open or a pop-up up; it waits
       and redraws when they are done.
    2. New version: every few minutes the page reads index.html for its version
-      stamp. When a newer one is live a bar offers Refresh, and a page nobody
-      is using reloads by itself. */
+      stamp. When a newer one is live the page reloads by itself as soon as
+      nobody is in the middle of something - no bar, no button (client,
+      4 Dec 2026). Typing, an open lead or pop-up, or a form with something
+      typed in it and not yet saved all make it wait. */
 const LIVE_TABLES=['leads','lead_payments','lead_finance','lead_expected_payments','quotations','after_sales','install_days_off'];
 let LIVE_DUE=false, LIVE_T=null;
 const LIVE_STAMP=(document.querySelector('script[src*="app-core.js"]')?.getAttribute('src').match(/v=([0-9a-z]+)/)||[])[1]||'';
@@ -53,9 +55,15 @@ async function liveVersion(){
     const html=await (await fetch('index.html?t='+Date.now(),{cache:'no-store'})).text();
     const v=(html.match(/app-core\.js\?v=([0-9a-z]+)/)||[])[1];
     if(!v||v===LIVE_STAMP)return;
-    LIVE_NEW=true;
-    if(document.hidden&&!liveBusy()){location.reload();return;}
-    if(!$('verbar'))document.body.insertAdjacentHTML('afterbegin',
-      `<div id="verbar" role="status">A new version is ready. <button onclick="location.reload()">Refresh</button></div>`);
+    LIVE_NEW=true;liveReload();
   }catch(e){}
 }
+/* a form with something typed into it that has not been saved */
+function liveDirty(){
+  return [...document.querySelectorAll('#main input,#main textarea,#main select,.modal input,.modal textarea')].some(el=>
+    el.type==='checkbox'||el.type==='radio'?el.checked!==el.defaultChecked
+    :el.tagName==='SELECT'?el.selectedIndex!==Math.max(0,[...el.options].findIndex(o=>o.defaultSelected))
+    :el.value!==el.defaultValue);
+}
+function liveReload(){if(LIVE_NEW&&!liveBusy()&&!liveDirty()&&!document.querySelector('.modal.open,.overlay.open'))location.reload();}
+setInterval(liveReload,5000);
