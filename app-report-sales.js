@@ -80,10 +80,11 @@ async function exportChannels(){
 }
 /* the Sales tabs, shared with Compare which now sits after MoM (28 Oct 2026) */
 function saleViews(){return [['daily','Daily'],['weekly','Weekly'],['mtd','MTD'],['mom','MoM']]
-  .concat(['admin','manager'].includes(ME.role)?[['compare','Compare']]:[]);}
+  .concat(['admin','manager'].includes(ME.role)?[['year','Yearly'],['compare','Compare']]:[]);}
 function saleTabs(){return `<div class="scope saleview" role="group" aria-label="View">${saleViews().map(([k,l])=>
   `<button class="${SALEVIEW===k?'on':''}" aria-pressed="${SALEVIEW===k}" onclick="setSaleView('${k}')">${l}</button>`).join('')}</div>`;}
 async function renderSalesReport(){
+  if(SALEVIEW==='year'){if(['admin','manager'].includes(ME.role))return renderYearReport();SALEVIEW='daily';}
   if(SALEVIEW==='compare'){if(['admin','manager'].includes(ME.role))return renderCompareReport();SALEVIEW='daily';}
   const rows=await fetchLeads(q=>q);
   const ids=rows.map(l=>l.id);

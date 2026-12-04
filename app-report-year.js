@@ -69,7 +69,7 @@ async function renderYearReport(){
     <div class="sub" style="color:var(--ink-soft);font-size:13px;margin-bottom:14px">January to December ${esc(y)}${y===thisM.slice(0,4)?', to '+esc(monthName(thisM)):''}.</div>
     <div class="toolbar">
       <div class="scope" role="group" aria-label="Which report">${repScopes().map(([k,l])=>
-        `<button class="${REPSCOPE===k?'on':''}" onclick="setRepScope('${k}')">${l}</button>`).join('')}</div>
+        `<button class="${REPSCOPE===k?'on':''}" aria-pressed="${REPSCOPE===k}" onclick="setRepScope('${k}')">${l}</button>`).join('')}</div>
       <div class="scope" role="group" aria-label="Year">${yearOptions().map(v=>
         `<button class="${YEARPICK===v?'on':''}" aria-pressed="${YEARPICK===v}" onclick="setYearPick('${v}')">${v}</button>`).join('')}</div>
       <button class="btn-line" onclick="repExportXlsx()" style="margin-left:auto">Export Excel</button> <button class="btn-line" onclick="repExportPdf()">Export PDF</button>
@@ -95,4 +95,6 @@ async function renderYearReport(){
         {title:'Conversion % from raw lead to qualified lead',compact:true,values:true,fmt:v=>v.toFixed(2)+'%'})}
     </div>
     ${table}`;
+  /* it lives under Sales now (4 Dec 2026): the Sales tabs sit under the toolbar, Yearly lit */
+  const tb=$('main').querySelector('.toolbar');if(tb)tb.insertAdjacentHTML('afterend',saleTabs());
 }

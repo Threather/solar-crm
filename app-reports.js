@@ -144,8 +144,7 @@ function repScopes(){
   /* Agents moved into Sales > Third Party (26 Oct 2026) */
   /* two whole months of Management side by side (23 Oct 2026) */
   /* Compare moved into Sales, after MoM (client, 28 Oct 2026) */
-  /* one calendar year, month by month (client, 3 Dec 2026) */
-  if(['manager','admin'].includes(ME.role))s.push(['year','Yearly']);
+  /* Yearly moved into Sales, after MoM (client, 4 Dec 2026) */
   return s.filter(([k])=>typeof window[REP_RENDER[k]]==='function');
 }
 /* Two presets and a pair of dates. A week and a month were guesses at which
