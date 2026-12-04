@@ -36,7 +36,7 @@ async function netFetch(input,init){
   /* the viewer reads everything and writes nothing (1 Dec 2026). The database
      refuses him anyway; this only answers before the round trip. /auth/v1 is
      left alone so his token refreshes and he can change his own password. */
-  if(ME&&ME.viewer&&method!=='GET'&&method!=='HEAD'&&(url.includes('/rest/v1/')||url.includes('/storage/v1/')))
+  if(ME&&ME.viewer&&method!=='GET'&&method!=='HEAD'&&!url.includes('/rpc/log_login')&&(url.includes('/rest/v1/')||url.includes('/storage/v1/')))
     return new Response(JSON.stringify({code:'VIEWONLY',message:'View only'}),{status:403,headers:{'Content-Type':'application/json'}});
   if(write)DATAVER++;
   NET_STARTED++;netBar();
@@ -486,7 +486,7 @@ async function doLogin(){
   const {error}=await sb.auth.signInWithPassword({email:$('li-email').value.trim(),password:$('li-pass').value});
   btn.disabled=false;
   if(error){$('li-err').textContent='Sign in failed. Check your email and password.';return;}
-  boot();
+  window.JUST_SIGNED=true;boot();
 }
 async function doLogout(){await sb.auth.signOut();location.reload();}
 /* Change password (17 Nov 2026): anyone signed in sets their own. It goes
@@ -566,6 +566,7 @@ async function boot(){
      nothing. Shown as admin; writes stopped by netFetch and by RLS. */
   if(prof.role==='viewer'){prof.role='admin';prof.viewer=true;}
   ME=prof;
+  logLogin();
   loadBells();watchBells();if(typeof liveStart==='function'&&!window.LIVE_ON){window.LIVE_ON=true;liveStart();}
   setInterval(loadBells,120000);
   const [stg,stf]=await Promise.all([
@@ -585,6 +586,20 @@ async function boot(){
   document.body.classList.toggle('viewer',!!ME.viewer);
   if(ME.viewer)viewerWatch();
   buildNav();go(routeRead()||homeRoute());followUpToday();
+}
+
+/* Login history (client, 4 Dec 2026): one row each time the app is opened
+   signed in, or a password sign-in. Written only through log_login(), which
+   records the caller and nobody else. A failed write never stops the app. */
+function deviceWord(){
+  const u=navigator.userAgent;
+  const os=/iPhone|iPad/.test(u)?'iPhone':/Android/.test(u)?'Android':/Windows/.test(u)?'Windows':/Mac OS/.test(u)?'Mac':/Linux/.test(u)?'Linux':'Other';
+  const br=/Edg\//.test(u)?'Edge':/OPR\//.test(u)?'Opera':/Chrome\//.test(u)?'Chrome':/Firefox\//.test(u)?'Firefox':/Safari\//.test(u)?'Safari':'Browser';
+  return os+' · '+br;
+}
+function logLogin(){
+  const kind=window.JUST_SIGNED?'signin':'open';window.JUST_SIGNED=false;
+  sb.rpc('log_login',{p_kind:kind,p_device:deviceWord()}).then(()=>{},()=>{});
 }
 
 /* What is waiting on you, shown once at login: leads due for follow-up today,
