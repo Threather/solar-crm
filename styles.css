@@ -1556,9 +1556,15 @@ body.viewer #nav-new{opacity:.4!important;pointer-events:none!important;cursor:n
 .yeartable th,.yeartable td{padding:6px 5px;font-size:12px}
 .yeartable td:first-child{white-space:normal;min-width:120px}
 
-/* active leads by lead month, under the held/active chart (8 Dec 2026) */
-.actmonth{margin-top:10px}
-.actmonth table{min-width:0;width:100%;font-size:10.5px}
-.actmonth th,.actmonth td{padding:4px 2px!important;text-align:center}
-.actmonth th:first-child,.actmonth td:first-child{text-align:left}
-.actmonth th{text-transform:none;letter-spacing:0;font-size:10.5px}
+/* active leads by lead month, under the held/active chart (8 Dec 2026):
+   one type size, a heat-map cell per month, the total set apart */
+.actmonth{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.actmonth table{min-width:0;width:100%;table-layout:fixed;border-collapse:separate;border-spacing:2px;font-size:11px;font-variant-numeric:tabular-nums;background:none;border:0;box-shadow:none}
+.actmonth th,.actmonth td{padding:5px 2px!important;text-align:center;border:0!important;background:none;font-size:11px;line-height:1.2}
+.actmonth th{color:var(--ink-soft);font-weight:500;text-transform:none;letter-spacing:0}
+.actmonth td.am-n{border-radius:4px;color:var(--ink)}
+.actmonth .am-name{text-align:left;font-weight:600;color:var(--ink);padding-right:4px!important}
+.actmonth .am-year{color:var(--ink-soft);text-align:left}
+.actmonth .am-tot{font-weight:700;color:var(--ink);border-left:1px solid var(--line)!important;padding-left:4px!important}
+
+.actmonth th.am-name{width:46px}.actmonth th.am-year{width:32px}.actmonth th.am-tot{width:34px}

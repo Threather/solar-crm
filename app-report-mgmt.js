@@ -594,17 +594,22 @@ function activeByMonth(people,progSet){
      not fit a third of the board */
   const cols=[...new Set(held.map(l=>Number(day(l).slice(5,7))-1))].sort((a,b)=>a-b);
   const rows=[];
+  /* each cell shaded by its count, the yellow of the Active Lead bar - rgba,
+     because color-mix breaks the PDF export */
+  const cnt=(p,y,k)=>held.filter(l=>l.assigned_to===p.id&&day(l).slice(0,7)===y+'-'+String(k+1).padStart(2,'0')).length;
+  const max=Math.max(1,...people.flatMap(p=>[...new Set(held.filter(l=>l.assigned_to===p.id).map(l=>day(l).slice(0,4)))].flatMap(y=>cols.map(k=>cnt(p,y,k)))));
+  const tint=v=>v?` style="background:rgba(164,144,0,${(0.12+0.5*v/max).toFixed(2)})"`:'';
   people.forEach(p=>{
     const mine=held.filter(l=>l.assigned_to===p.id);
     if(!mine.length)return;
     const years=[...new Set(mine.map(l=>day(l).slice(0,4)))].sort().reverse();
     years.forEach((y,i)=>{
       const n=cols.map(k=>mine.filter(l=>day(l).slice(0,7)===y+'-'+String(k+1).padStart(2,'0')).length);
-      rows.push(`<tr>${i===0?`<td rowspan="${years.length}" class="nowrap"><b>${esc(p.full_name.split(' ')[0])}</b></td>`:''}
-        <td>${y}</td>${n.map(v=>`<td class="num">${v||''}</td>`).join('')}<td class="num"><b>${n.reduce((a,b)=>a+b,0)}</b></td></tr>`);
+      rows.push(`<tr>${i===0?`<td rowspan="${years.length}" class="am-name">${esc(p.full_name.split(' ')[0])}</td>`:''}
+        <td class="am-year">${y}</td>${n.map(v=>`<td class="am-n"${tint(v)}>${v||''}</td>`).join('')}<td class="am-tot">${n.reduce((a,b)=>a+b,0)}</td></tr>`);
     });
   });
-  return `<div class="tablewrap actmonth"><table class="table-compact">
-    <thead><tr><th>Name</th><th>Year</th>${cols.map(k=>`<th class="num">${M[k]}</th>`).join('')}<th class="num">Total</th></tr></thead>
+  return `<div class="actmonth"><table>
+    <thead><tr><th class="am-name"></th><th class="am-year"></th>${cols.map(k=>`<th>${M[k]}</th>`).join('')}<th class="am-tot">Total</th></tr></thead>
     <tbody>${rows.join('')}</tbody></table></div>`;
 }
