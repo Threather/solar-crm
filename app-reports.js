@@ -1101,7 +1101,8 @@ function barChart(months,counts,used){
   </div>
   <div class="tablewrap" style="margin-bottom:18px"><table style="min-width:520px"><thead><tr>
     <th>Month</th>${used.map(c=>`<th>${esc(c.replace(/_/g,' '))}</th>`).join('')}<th>Total</th>
-  </tr></thead><tbody>${rows}</tbody></table></div>`;
+  </tr></thead><tbody>${rows}</tbody><tfoot><tr><td><b>Total</b></td>${used.map(c=>`<td><b>${months.reduce((a,m)=>a+(counts[m][c]||0),0)}</b></td>`).join('')}
+    <td><b>${months.reduce((a,m)=>a+used.reduce((b,c)=>b+(counts[m][c]||0),0),0)}</b></td></tr></tfoot></table></div>`;
 }
 
 function stageTable(){
