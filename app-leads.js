@@ -262,6 +262,9 @@ const COLSPEC={
   remk:l=>l.lost_note||'—',
   revrem:l=>l.lost_note_revised||'—',
   systype:l=>l.system_type||'—',
+  /* client, 8 Dec 2026 */
+  desc:l=>l.lead_description||'—',
+  dtype:l=>isService(l)?'Service only':isAddon(l)?'Add-on':'Full package',
   panel:l=>[l.panel_brand||'',l.panel_watt?l.panel_watt+'W':''].filter(Boolean).join(' ')||'—',
   wait:l=>{const d=daysIn(l.created_at);return d<=7?'0-7 days':d<=30?'8-30 days':d<=90?'31-90 days':'Over 90 days';}
 };
@@ -497,7 +500,7 @@ function drawTable(){
 /* the Sales Report's own look: its chips, its coloured band, its pins */
 const LEAD_GROUPS=[['contact','Contact','cust'],['source','Source','deal'],['progress','Progress','edc'],
   ['remarks','Remarks','inst'],['system','System','sys'],['quots','Quotations','money']];
-const LG_OF={'phone':'contact','referred by':'source','channel':'source','stage':'progress','qualified':'progress',
+const LG_OF={'phone':'contact','description':'contact','deal type':'source','referred by':'source','channel':'source','stage':'progress','qualified':'progress',
   'sale engineer':'progress','follow-up':'progress','aging':'progress','quotation':'progress','sale value':'progress',
   'site engineer':'progress','boq':'progress','schedule':'progress','edc':'progress','closed-won':'progress','type':'progress',
   'lost':'progress','remarks':'remarks','remark':'remarks','revised remark':'remarks'};
@@ -519,6 +522,13 @@ function leadGroups(rows){
   const byId=Object.fromEntries(rows.map(l=>[l.id,l]));
   const noOn=lgNoOn();
   if(!noOn){t.querySelectorAll('.rowno').forEach(c=>c.remove());t.classList.add('nono');}
+  /* Description after Customer, Deal type after Channel (client, 8 Dec 2026) */
+  const addAfter=(start,head,cell)=>{const h=[...t.tHead.rows[0].cells].find(c=>c.textContent.trim().toLowerCase().startsWith(start));if(!h)return;
+    const i=h.cellIndex;h.insertAdjacentHTML('afterend',head);
+    [...t.tBodies[0].rows].forEach(tr=>{const id=(tr.getAttribute('onclick')||'').match(/'([^']+)'/);const l=id&&byId[id[1]];
+      if(tr.cells[i])tr.cells[i].insertAdjacentHTML('afterend',`<td>${l?cell(l):''}</td>`);});};
+  addAfter('customer',th('Description','desc'),l=>l.lead_description?esc(l.lead_description):'<span class="quiet">—</span>');
+  addAfter('channel',th('Deal type','dtype'),l=>esc(COLSPEC.dtype(l)));
   /* the System group: what was keyed in for the customer */
   const sysCols=[['System type',l=>esc(l.system_type||'')],
     ['Panel',l=>esc([l.panel_pcs!=null?l.panel_pcs+' pcs':'',l.panel_brand||'',l.panel_watt?l.panel_watt+'W':''].filter(Boolean).join(' '))],
@@ -629,12 +639,13 @@ function drawActiveTable(rows){
 function drawMktTable(rows){
   /* already sorted by mktSort in drawTable, before the page was cut */
   $('tablewrap').innerHTML=`<table><thead><tr>
-    <th class="rowno">No</th><th>Date</th>${th('Customer','ctype')}${th('Phone','hasphone')}${th('Referred<br>by','ref')}${th('Sale engineer','eng')}${th('Channel','chan')}<th>Address</th><th>Follow-up</th>
+    <th class="rowno">No</th><th>Date</th>${th('Customer','ctype')}${th('Description','desc')}${th('Phone','hasphone')}${th('Referred<br>by','ref')}${th('Sale engineer','eng')}${th('Channel','chan')}<th>Address</th><th>Follow-up</th>
   </tr></thead><tbody>`+rows.map((l,i)=>{
     const od=l.mkt_follow_up_date&&new Date(l.mkt_follow_up_date)<new Date().setHours(0,0,0,0);
     return `<tr class="rowlink" onclick="openLead('${l.id}')">
       <td class="rowno">${ROWNO+i+1}</td><td class="nowrap">${fmtDate(l.lead_date||l.created_at)}</td>
       <td class="cust"><b>${esc(l.customer_name)}</b><span class="days">${esc(l.customer_type||'')}</span></td>
+      <td>${l.lead_description?esc(l.lead_description):'<span class="quiet">—</span>'}</td>
       <td class="phone">${l.phone?phoneCell(l.phone):'<span class="pooltag">NO PHONE</span>'}</td>
       <td>${refCell(l)}</td>
       <td>${l.assigned_to?'<span class="nm">'+esc(staffName(l.assigned_to))+'</span>':'<span class="pooltag">NOT YET</span>'}</td>
@@ -928,8 +939,12 @@ function useCustomer(i){
     const d=$('f-district');if(d&&l.district){d.value=l.district;geoDist();}
     const c=$('f-commune');if(c&&l.commune)c.value=l.commune;
   }
-  const ch=$('f-chan');if(ch){ch.value='Existing_Customer';subChan();}
-  const sub=$('f-sub');if(sub)sub.value='Expansion';
+  /* the first deal's channel (client, 8 Dec 2026); change it to Third Party
+     here if somebody referred them back */
+  const ch=$('f-chan');if(ch&&l.lead_channel&&CHANNELS[l.lead_channel]){ch.value=l.lead_channel;subChan();
+    const sub=$('f-sub');if(sub&&l.lead_sub_channel){if(![...sub.options].some(o=>o.value===l.lead_sub_channel))sub.insertAdjacentHTML('afterbegin',`<option>${esc(l.lead_sub_channel)}</option>`);sub.value=l.lead_sub_channel;subAgent();}
+    const ag=$('f-agent');if(ag&&l.agent_name)ag.value=l.agent_name;
+    set('f-refname',l.referrer_name);set('f-refphone',l.referrer_phone);}
   $('f-found').innerHTML=`<div class="hint" style="border-left-color:var(--own-eng);color:var(--own-eng)">
     Following on from <b>${esc(l.ref_id||'their earlier deal')}</b>. Their system as it stands is copied across.
     Key in the system as it will be <b>after</b> the expansion, not just what is being added.

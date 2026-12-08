@@ -67,10 +67,10 @@ const CHANNELS = {
   'Digital_Marketing': ['Facebook','Instagram','Telegram','Tik Tok','Call','Walk-In'],
   'Third_Party':       ['Staff','Non-Staff','Agent'],
   'Direct_Sales':      [],   /* filled from the active sales staff at render time */
-  'Offline_Marketing': ['Ground Activation'],
-  /* a customer coming back for more is not a lead Facebook bought; giving it
-     its own channel keeps cost per lead honest */
-  'Existing_Customer':  ['Expansion','Repeat purchase']
+  'Offline_Marketing': ['Ground Activation']
+  /* Existing Customer removed (client, 8 Dec 2026): a repeat deal takes the
+     channel of the customer's first deal, or Third Party when somebody
+     referred them back. parent_lead_id and the -2 ref still say it is a repeat. */
 };
 /* These eleven lists are edited by admin on the Lists screen and loaded from
    `vocabularies` at login. What is written here is the fallback: if that
@@ -819,8 +819,11 @@ const VOCAB_LISTS=[
   ['edc_branch','EDC branch',()=>EDC_BRANCHES,v=>EDC_BRANCHES=v,''],
   ['agent','Agent',()=>AGENTS,v=>AGENTS=v,'Picked on a lead when the sub-channel is Agent.'],
   ['as_pic','After-sale PIC',()=>AS_PICS,v=>AS_PICS=v,'Picked as PIC on an after-sale case.'],
-  ['off_reason','Days not worked reason',()=>OFF_REASONS,v=>OFF_REASONS=v,'Picked when admin adds a day not worked on a job.']
+  ['off_reason','Days not worked reason',()=>OFF_REASONS,v=>OFF_REASONS=v,'Picked when admin adds a day not worked on a job.'],
+  ['lead_desc','Lead description',()=>LEAD_DESCS,v=>LEAD_DESCS=v,'Picked on a lead; Other lets the sale engineer type their own.']
 ];
+/* the Description on a lead (client, 8 Dec 2026); the Lists screen replaces it */
+let LEAD_DESCS=['Hospital','Bank','Industrial'];
 /* Loaded once at login. A value hidden on the Lists screen leaves the
    dropdowns, but a lead already carrying it still shows it - see optList. */
 async function loadVocab(){

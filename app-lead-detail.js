@@ -106,7 +106,8 @@ async function openLead(id){
         <div><label>Next follow-up</label><input id="d-follow" type="date" value="${l.next_follow_up||''}"></div>
         ${canMoney?`<div id="d-salewrap" style="display:${(l.stage_code===WON||fin?.final_sale_usd!=null)?'block':'none'}">
           <label>Final sale value (USD)</label>${numBox('d-sale',fin?.final_sale_usd)}</div>`:''}
-        ${canMoney&&fin?.loan_from?`<div><label>Loan</label><div class="loanline ${fin.loan_paid_on?'paid':''}">${fin.loan_from==='Han'?'Han personal loan · '+(fin.loan_paid_on?'ended '+esc(fmtDate(fin.loan_paid_on)):'running'):'Han company loan · '+(fin.loan_paid_on?'paid in full '+esc(fmtDate(fin.loan_paid_on)):'still paying')}</div></div>`:''}
+        ${canMoney&&fin?.loan_from?`<div><label>Loan</label><div class="loanline ${fin.loan_paid_on?'paid':''}">${fin.loan_from==='Han'?'Han personal loan · '+(fin.loan_paid_on?'ended '+esc(fmtDate(fin.loan_paid_on)):'running'):'Han company loan · '+(fin.loan_paid_on?'paid in full '+esc(fmtDate(fin.loan_paid_on)):'still paying')}</div></div>`:''}
+
         ${seeEng?`<div><label>Deal type</label><select id="d-dtype" onchange="dDealType()" ${canEng?'':'disabled'}>
           <option value="full" ${isService(l)||isAddon(l)?'':'selected'}>Full package</option><option value="addon" ${isAddon(l)?'selected':''}>Add-on</option><option value="service" ${isService(l)?'selected':''}>Service only</option></select></div>
         <div id="d-svcwrap" ${isService(l)?'':'style="display:none"'}><label>Services</label>
@@ -142,6 +143,13 @@ async function openLead(id){
       <div class="grid2">
         <div><label>Customer name</label><input id="d-name" value="${esc(l.customer_name||'')}" ${canCustomer?'':'disabled'}></div>
         <div><label>Customer type</label><select id="d-ctype" ${canCustomer?'':'disabled'}>${optList(CUSTOMER_TYPES,l.customer_type)}</select></div>
+        ${(()=>{/* Description (client, 8 Dec 2026): a list admin keeps on Lists,
+           or Other with the words typed. Sales, manager, admin write it. */
+          const v=l.lead_description||'', inList=!v||LEAD_DESCS.includes(v), dis=canEng?'':'disabled';
+          return `<div><label>Description</label><select id="d-descsel" ${dis} onchange="dDescPick()">
+            <option value=""${v?'':' selected'}>—</option>${LEAD_DESCS.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('')}
+            <option value="__other"${inList?'':' selected'}>Other</option></select>
+            <input id="d-desc" value="${esc(v)}" ${dis} placeholder="Type the description" style="margin-top:6px;${inList?'display:none':''}"></div>`;})()}
         <div><label>Phone${phoneLocked?' · captured':''}</label><input id="d-phone" value="${esc(l.phone||'')}" placeholder="Not captured yet" ${canPhone?'':'disabled'}${phoneLocked?' title="Already captured. Ask an admin to change it."':''}></div>
         ${isMkt?'':`<div><label>Qualification</label><input value="${qualText(l)}" disabled title="Follows the stage. Qualified from Telling Price onwards."></div>`}
         <div><label>Assigned sale engineer</label><select id="d-assign" ${canAssign?'':'disabled'}>${salesOpts}</select></div>
@@ -370,7 +378,7 @@ async function saveLead(id,oldStage,oldAssign,oldEng,keepOpen){
   if(val('d-chan')!==undefined&&!$('d-sub').value){needField('d-sub','Pick a sub-channel');return;}
   if($('d-sub')&&!$('d-sub').disabled&&$('d-sub').value==='Agent'&&!$('d-agent').value){needField('d-agent','Pick the agent');return;}
   if($('d-sub')&&$('d-sub').value!=='Agent'&&$('d-agent'))$('d-agent').value='';
-  const m={agent_name:'d-agent',referrer_name:'d-refname',referrer_phone:'d-refphone',event_name:'d-evname',event_date:'d-evdate',lead_channel:'d-chan',lead_sub_channel:'d-sub',customer_name:'d-name',customer_type:'d-ctype',phone:'d-phone',
+  const m={agent_name:'d-agent',referrer_name:'d-refname',referrer_phone:'d-refphone',event_name:'d-evname',event_date:'d-evdate',lead_channel:'d-chan',lead_sub_channel:'d-sub',customer_name:'d-name',customer_type:'d-ctype',lead_description:'d-desc',phone:'d-phone',
            stage_code:'d-stage',next_follow_up:'d-follow',
            site_address:'d-addr',commune:'d-commune',district:'d-district',site_type:'d-sitetype',
            monthly_bill_usd:'d-bill',
@@ -524,14 +532,48 @@ async function logActivity(leadId,type,from,to,note,noteDate){
    it up to the total after expansion, because EDC bands are worked on total
    inverter kWac — a 10 kW customer adding 5 kW crosses onto the longer form. */
 async function newDealFrom(leadId){
+  if(typeof LEADLOCK!=='undefined'&&!LEADLOCK){toast('Lock the lead first, so its changes are saved');return;}
   const {data:l,error:le}=await sb.from('leads').select('*').eq('id',leadId).single();
   if(le||!l){toast('Could not read that lead. '+why(le));return;}
-  const msg=['Start a new deal for '+(l.customer_name||'this customer')+'?','',
-    'Their details, site and the system installed today are copied across.',
-    'This deal stays exactly as it is - its sale value, EDC dates and payments are untouched.','',
-    'Key in the system as it will be AFTER the expansion, not just what is being added:',
-    'EDC decides which form applies on the total inverter size.'].join('\n');
-  if(!confirm(msg))return;
+  /* who sent them back (client, 8 Dec 2026): nobody = the first deal's
+     channel; somebody = Third Party with that referrer, who gets the credit */
+  NEWDEAL=l;
+  $('lead-modal').innerHTML=`
+    <h2>New deal for ${esc(l.customer_name||'this customer')}</h2>
+    <div class="sub">Details, site and the system installed today are copied across. This deal is not changed.</div>
+    <div class="section">
+      <label>Did someone refer this customer?</label>
+      <select id="nd-ref" onchange="ndRefShow()">
+        <option value="">No - same channel as the first deal (${esc((l.lead_channel||'no channel').replace(/_/g,' '))})</option>
+        <option value="Staff">Yes - Staff</option><option value="Non-Staff">Yes - Non-Staff</option><option value="Agent">Yes - Agent</option></select>
+      <div id="nd-who" class="grid2" style="display:none;margin-top:10px">
+        <div id="nd-namewrap"><label>Referrer name</label><input id="nd-name"></div>
+        <div id="nd-phonewrap"><label>Referrer phone</label><input id="nd-phone"></div>
+        <div id="nd-agentwrap" style="display:none"><label>Agent</label><select id="nd-agent">${optList(AGENTS,'')}</select></div>
+      </div>
+    </div>
+    <div class="sub">Key in the system as it will be AFTER the expansion, not just what is being added. EDC decides which form applies on the total inverter size.</div>
+    <div class="modal-actions"><button class="btn-line" onclick="openLead('${l.id}')">Cancel</button>
+      <button class="btn-sun" onclick="newDealMake()">Create new deal</button></div>`;
+}
+let NEWDEAL=null;
+function ndRefShow(){
+  const v=$('nd-ref').value;
+  $('nd-who').style.display=v?'grid':'none';
+  $('nd-agentwrap').style.display=v==='Agent'?'':'none';
+  $('nd-namewrap').style.display=$('nd-phonewrap').style.display=v&&v!=='Agent'?'':'none';
+}
+async function newDealMake(){
+  const l=NEWDEAL;if(!l)return;
+  const ref=$('nd-ref').value;
+  if(ref==='Agent'&&!$('nd-agent').value){needField('nd-agent','Pick the agent');return;}
+  if(ref&&ref!=='Agent'&&!$('nd-name').value.trim()){needField('nd-name','Who referred them?');return;}
+  const chan=ref?{lead_channel:'Third_Party',lead_sub_channel:ref,
+      agent_name:ref==='Agent'?$('nd-agent').value:null,
+      referrer_name:ref==='Agent'?null:$('nd-name').value.trim(),
+      referrer_phone:ref==='Agent'?null:($('nd-phone').value.trim()||null)}
+    :{lead_channel:l.lead_channel,lead_sub_channel:l.lead_sub_channel,agent_name:l.agent_name,
+      referrer_name:l.referrer_name,referrer_phone:l.referrer_phone};
   const copy={
     customer_name:l.customer_name,phone:l.phone,customer_type:l.customer_type,
     monthly_bill_usd:l.monthly_bill_usd,
@@ -548,7 +590,7 @@ async function newDealFrom(leadId){
     /* the person who sold the first system keeps the relationship */
     assigned_to:l.assigned_to,assigned_at:l.assigned_to?new Date().toISOString():null,
     site_engineer_id:l.site_engineer_id,
-    lead_channel:'Existing_Customer',lead_sub_channel:'Expansion',deal_type:'addon',
+    ...chan,deal_type:'addon',
     parent_lead_id:l.id,created_by:ME.id,
     ref_id:await repeatRef(l.ref_id)
   };
@@ -761,3 +803,10 @@ function dSvcSync(){$('d-svcs').value=[...document.querySelectorAll('.d-svc')].f
 /* the Installation box follows the ticks as they change */
 function dInstShow(){const w=$('d-instwrap'),t=$('d-dtype');if(!w||!t)return;
   w.style.display=t.value!=='service'||$('d-svcs').value.split(',').includes('Installation')?'':'none';}
+
+/* the Description list writes into the box; Other opens the box to type in */
+function dDescPick(){
+  const v=$('d-descsel').value, box=$('d-desc');
+  if(v==='__other'){box.style.display='';if(LEAD_DESCS.includes(box.value)||!box.value)box.value='';box.focus();}
+  else{box.style.display='none';box.value=v;}
+}

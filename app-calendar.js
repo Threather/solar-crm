@@ -288,7 +288,7 @@ async function renderCalendar(){
         <td>${j.endKnown?workedDays(j.off,j.start,j.end):'—'}${j.visits>1&&j.visit===j.visits&&instLastEnd(j.lead)?'<span class="days">all visits '+leadWorkedDays(j.lead,j.off)+'</span>':''}</td></tr>`).join('')}</tbody></table>`
       :`<div class="sub">No installation in ${esc(monthWord)}.</div>`;
     body=`<div class="caldet">
-      <div class="section calsec"><div class="calwrap"><div class="caltitle">${esc(monthWord)}</div>${calGrid(jobs,y,m,false)}<div class="calteams">${legend}</div></div></div>
+      <div class="section calsec"><div class="calwrap"><div class="caltitle">${esc(monthWord)}</div>${calGrid(jobs,y,m,false,true)}<div class="calteams">${legend}</div></div></div>
       <div class="section"><h4>Team summary · ${esc(monthWord)}</h4>${teamSummaryHtml(teamSummary(rows,first,last))}</div>
       <div class="section"><h4>${esc(monthWord)}</h4>${list}</div></div>`;
   }
@@ -297,7 +297,7 @@ async function renderCalendar(){
 
 /* one 7-column CSS grid per week; a job crossing Sunday is cut into one
    segment per week, rounded only at its real start and end */
-function calGrid(jobs,y,m,compact){
+function calGrid(jobs,y,m,compact,letters){
   const first=new Date(y,m,1), last=new Date(y,m+1,0), today=calIso(new Date());
   const s=new Date(first);s.setDate(1-((first.getDay()+6)%7));
   let out=`<div class="calgrid${compact?' compact':''}"><div class="calhead">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<span>${d}</span>`).join('')}</div>`;
@@ -312,7 +312,8 @@ function calGrid(jobs,y,m,compact){
         const a=j.start<ws?0:days.findIndex(d=>calIso(d)===j.start);
         const b=j.end>we?6:days.findIndex(d=>calIso(d)===j.end);
         const cls=(j.start>=ws?' s':'')+(j.end<=we?' e':'')+(j.endKnown?'':' open');
-        const label=compact?j.letter:j.name+' · '+j.letter;
+        /* full team name on the calendar, letters stay on Installation details (client, 8 Dec 2026) */
+        const label=compact?j.letter:j.name+' · '+(letters?j.letter:(j.team||'No team yet'));
         return `<button class="calseg${cls}" style="grid-column:${a+1}/${b+2};grid-row:${j.lane+2};background:${j.color}" title="${esc(j.name+' · '+(j.team||'No team yet')+' · '+fmtDate(j.start)+(j.endKnown?' to '+fmtDate(j.end):''))}" onclick="calOpen('${j.id}')">${esc(label)}</button>`
           +days.map((d,i)=>{const iso=calIso(d);
             if(iso<j.start||iso>j.end||!j.endKnown)return '';

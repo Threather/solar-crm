@@ -34,7 +34,7 @@ function mkOpen(){
     <button class="lsx" title="Close" onclick="mkClose()">×</button></div>${MKSUM}</div>`;
   document.body.appendChild(w);
 }
-const MKT_CH=['Digital_Marketing','Offline_Marketing','Third_Party','Direct_Sales','Existing_Customer'];
+const MKT_CH=['Digital_Marketing','Offline_Marketing','Third_Party','Direct_Sales'];
 
 /* marketing read only the leads they created, so their dashboard counted
    fewer than everyone else's. The view mkt_dash_leads gives them every lead

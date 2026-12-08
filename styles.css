@@ -1556,3 +1556,9 @@ body.viewer #nav-new{opacity:.4!important;pointer-events:none!important;cursor:n
 .yeartable th,.yeartable td{padding:6px 5px;font-size:12px}
 .yeartable td:first-child{white-space:normal;min-width:120px}
 
+/* active leads by lead month, under the held/active chart (8 Dec 2026) */
+.actmonth{margin-top:10px}
+.actmonth table{min-width:0;width:100%;font-size:10.5px}
+.actmonth th,.actmonth td{padding:4px 2px!important;text-align:center}
+.actmonth th:first-child,.actmonth td:first-child{text-align:left}
+.actmonth th{text-transform:none;letter-spacing:0;font-size:10.5px}

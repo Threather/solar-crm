@@ -13,7 +13,7 @@ let LISTKEY='panel_brand', LISTROWS=[], LISTFLASH=null;
    short groups (UI pass, 14 Oct 2026) */
 const LIST_GROUPS=[
   ['Products',['__products','panel_brand','inverter_brand','battery_brand','roof_type','phase_type']],
-  ['Customers',['customer_type','lost_reason']],
+  ['Customers',['customer_type','lead_desc','lost_reason']],
   ['After-sale',['as_cause','as_pic']],
   ['Team and office',['install_team','off_reason','agent','edc_branch','account_type']]];
 

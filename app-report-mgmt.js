@@ -30,7 +30,7 @@
    drift. The same caveat is why nothing else here leans on stage history. */
 
 /* the five channels, in the order the New lead form offers them */
-const MG_CHANNELS=['Digital_Marketing','Third_Party','Direct_Sales','Offline_Marketing','Existing_Customer'];
+const MG_CHANNELS=['Digital_Marketing','Third_Party','Direct_Sales','Offline_Marketing'];
 /* the live rungs, which is what "active pipeline" means on his sheet */
 /* Conversion raw to qualified up to August 2026 is the client's own table, off
    the "summary table" sheet of their workbook: raw is rows on Raw Lead, qualified
@@ -547,7 +547,7 @@ async function renderMgmtReport(){
               in - Kevin, 29 Sep 2026, after trying it split by month */
            {name:'# of Active Lead',color:'var(--c-active)',values:people.map(p=>progSet.filter(l=>l.assigned_to===p.id).length)},
            {name:'# of Customer Contacted',color:'var(--viz-3)',values:people.map(p=>contactedOf(p).length)}],
-          {title:'# of leads held and # of active lead',compact:true,
+          {title:'# of leads held and # of active lead',compact:true,after:activeByMonth(people,progSet),
            sheets:()=>({'Handled':handled.flatMap(r=>r.hl.map(leadRow)),
              'Active Lead':people.flatMap(p=>progSet.filter(l=>l.assigned_to===p.id).map(leadRow)),
              'Customer Contacted':people.flatMap(p=>contactedOf(p).map(leadRow))})})
@@ -579,4 +579,32 @@ async function renderMgmtReport(){
           :blank('Nothing lost '+per,'No lead was moved to Closed-Lost in this window.'))}
     </div>
   `;
+}
+
+
+/* Active leads by the month they came in (client, 8 Dec 2026): under the
+   held/active chart, each person's yellow bar split by lead date - a row per
+   year, newest first, a column per month. Same leads as the bar. */
+function activeByMonth(people,progSet){
+  const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const day=l=>localDay(l.lead_date||l.created_at)||'';
+  const held=progSet.filter(l=>people.some(p=>p.id===l.assigned_to)&&day(l));
+  if(!held.length)return '';
+  /* only the months that hold a lead, as on her sketch - twelve columns do
+     not fit a third of the board */
+  const cols=[...new Set(held.map(l=>Number(day(l).slice(5,7))-1))].sort((a,b)=>a-b);
+  const rows=[];
+  people.forEach(p=>{
+    const mine=held.filter(l=>l.assigned_to===p.id);
+    if(!mine.length)return;
+    const years=[...new Set(mine.map(l=>day(l).slice(0,4)))].sort().reverse();
+    years.forEach((y,i)=>{
+      const n=cols.map(k=>mine.filter(l=>day(l).slice(0,7)===y+'-'+String(k+1).padStart(2,'0')).length);
+      rows.push(`<tr>${i===0?`<td rowspan="${years.length}" class="nowrap"><b>${esc(p.full_name.split(' ')[0])}</b></td>`:''}
+        <td>${y}</td>${n.map(v=>`<td class="num">${v||''}</td>`).join('')}<td class="num"><b>${n.reduce((a,b)=>a+b,0)}</b></td></tr>`);
+    });
+  });
+  return `<div class="tablewrap actmonth"><table class="table-compact">
+    <thead><tr><th>Name</th><th>Year</th>${cols.map(k=>`<th class="num">${M[k]}</th>`).join('')}<th class="num">Total</th></tr></thead>
+    <tbody>${rows.join('')}</tbody></table></div>`;
 }

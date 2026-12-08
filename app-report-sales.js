@@ -208,7 +208,7 @@ async function renderSalesReport(){
   const chWin=win, chEnd=win[1]<today?win[1]:today;
   const qualOnS={};moves.forEach(m=>{if(QUALIFIED_STAGES.includes(m.to)&&(!qualOnS[m.lead]||m.day<qualOnS[m.lead]))qualOnS[m.lead]=m.day;});
   const chScope=l=>ME.role==='sales'?l.assigned_to===ME.id:!REPFILTER.person||l.assigned_to===REPFILTER.person;
-  const CH_ORDER=['Digital_Marketing','Offline_Marketing','Direct_Sales','Third_Party','Existing_Customer'];
+  const CH_ORDER=['Digital_Marketing','Offline_Marketing','Direct_Sales','Third_Party'];
   const chOf=l=>l.lead_channel||'none';
   const chName=c=>c==='none'?'No channel':c.replace(/_/g,' ');
   const chRaw=rows.filter(l=>chScope(l)&&within(dayOf(l),chWin[0],chWin[1]));
@@ -347,6 +347,8 @@ async function renderSalesReport(){
     const r=STAGE_COLS.map((_,i)=>wins.reduce((x,[a,b])=>x+stageRow(mine(p.id),a,b)[i],0));
     return `<tfoot><tr><td><b>Total</b></td>${'<td></td>'.repeat(extra||0)}<td><b>${c}</b></td>${r.map(v=>`<td><b>${v}</b></td>`).join('')}</tr></tfoot>`;};
 
+  /* filled while table 4 draws, read by its Total row (8 Dec 2026) */
+  const sumT={c:0,w:0,lo:0,k:0,coll:0};
   $('main').innerHTML=repBar('Sales report',personFilter)+tabs+`
    <div class="salerep">
    ${show('daily')?`
@@ -388,6 +390,8 @@ async function renderSalesReport(){
         .map(l=>daysBetween(dayOf(l),l.stage_entered_at)));
       const w=mine(p.id).filter(l=>l.stage_code===WON&&within(l.stage_entered_at,mStart,today)).length;
       const lo=mine(p.id).filter(l=>isClosedLost(l)&&within(l.stage_entered_at,mStart,today)).length;
+      sumT.c+=contactedIn(p.id,mStart,today);sumT.w+=w;sumT.lo+=lo;
+      sumT.k+=contractOf(p.id,mStart,today);sumT.coll+=collectedOf(p.id,mStart,today);
       return `<tr><td><b>${esc(p.full_name)}</b></td>
         <td>${p.joined_date?esc(fmtDate(p.joined_date)):'<span class="quiet">—</span>'}</td>
         <td>${contactedIn(p.id,mStart,today)}</td>
@@ -397,7 +401,8 @@ async function renderSalesReport(){
         <td>${w}</td><td>${lo}</td>
         <td>${esc(cash(contractOf(p.id,mStart,today)))}</td>
         <td>${esc(cash(collectedOf(p.id,mStart,today)))}</td></tr>`;}).join('')}
-    </tbody></table></div>
+    </tbody><tfoot><tr><td><b>Total</b></td><td></td><td><b>${sumT.c}</b></td><td></td><td></td><td></td>
+      <td><b>${sumT.w}</b></td><td><b>${sumT.lo}</b></td><td><b>${esc(cash(sumT.k))}</b></td><td><b>${esc(cash(sumT.coll))}</b></td></tr></tfoot></table></div>
 
     <h3 class="sechead">5. MTD Sales Performance</h3>
     <div class="tablewrap"><table class="table-compact"><thead><tr>

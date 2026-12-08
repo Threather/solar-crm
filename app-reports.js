@@ -35,8 +35,8 @@ function exportLeads(){
      the same columns their table shows and nothing else - date first, as on
      screen, so the two read the same way round */
   if(ME.role==='marketing'){
-    downloadCSV('leads',['Date','Customer','Customer type','Phone','Sale engineer','Channel','Sub-channel','Referred by','Address','Marketing follow-up'],
-      filteredLeads().map(l=>[l.lead_date||localDay(l.created_at),l.customer_name,l.customer_type,l.phone,staffName(l.assigned_to),
+    downloadCSV('leads',['Date','Customer','Description','Customer type','Phone','Sale engineer','Channel','Sub-channel','Referred by','Address','Marketing follow-up'],
+      filteredLeads().map(l=>[l.lead_date||localDay(l.created_at),l.customer_name,l.lead_description,l.customer_type,l.phone,staffName(l.assigned_to),
         l.lead_channel||l.lead_source,l.lead_sub_channel,refWho(l),l.site_address,l.mkt_follow_up_date]));
     return;
   }
@@ -44,9 +44,9 @@ function exportLeads(){
      before or after a quotation, and both remarks - so a filtered list (Type
      Closed-Lost, Lost Sept 2026) comes out as the same rows (29 Sep 2026) */
   if(LEADSCOPE==='lost'){
-    downloadCSV('lost-leads',['Lead date','Ref ID','Customer','Phone','Customer type','Channel','Sub-channel','Referred by',
+    downloadCSV('lost-leads',['Lead date','Ref ID','Customer','Description','Phone','Customer type','Deal type','Channel','Sub-channel','Referred by',
       'Sale engineer','Type','Lost date','Quotation','Remark','Revised remark','Latest remark date','Latest remark'],
-      filteredLeads().map(l=>[l.lead_date||localDay(l.created_at),l.ref_id,l.customer_name,l.phone,l.customer_type,
+      filteredLeads().map(l=>[l.lead_date||localDay(l.created_at),l.ref_id,l.customer_name,l.lead_description,l.phone,l.customer_type,dealWord(l),
         l.lead_channel,l.lead_sub_channel,refWho(l),staffName(l.assigned_to),lostType(l),localDay(l.stage_entered_at),
         QUOTE_STAGE_TEXT[quoteStage(l,!!l.last_quot)],l.lost_note,l.lost_note_revised,
         remarkDate(l.last_remark),l.last_remark?.note]));
@@ -56,7 +56,7 @@ function exportLeads(){
      export can never leak what the screen hides */
   const money=canSeeMoney();
   const rows=filteredLeads().map(l=>[
-    l.lead_date||localDay(l.created_at),l.ref_id,l.customer_name,l.phone,l.customer_type,l.won_wait?WAIT_LABEL:stageName(l.stage_code),
+    l.lead_date||localDay(l.created_at),l.ref_id,l.customer_name,l.lead_description,l.phone,l.customer_type,l.won_wait?WAIT_LABEL:stageName(l.stage_code),
     l.stage_code===WON?localDay(l.stage_entered_at):'',dealWord(l),
     l.lead_channel,l.lead_sub_channel,refWho(l),l.event_name,l.event_date,
     l.site_address,l.commune,l.district,l.province||l.city_province,l.site_type,
@@ -76,7 +76,7 @@ function exportLeads(){
     staffName(l.created_by),localDay(l.created_at),
     remarkDate(l.last_remark),l.last_remark?.note]);
   downloadCSV(LEADSCOPE==='won'?'won-deals':LEADSCOPE==='lost'?'lost-leads':LEADSCOPE==='all'?'all-leads':'leads',
-    ['Lead date','Ref ID','Customer','Phone','Customer type','Stage','Closed-Won date','Deal type',
+    ['Lead date','Ref ID','Customer','Description','Phone','Customer type','Stage','Closed-Won date','Deal type',
     'Channel','Sub-channel','Referred by','Event name','Event date',
     'Address','Commune','District','Province','Type of site',
     'Monthly bill (USD)','Sale engineer',
@@ -418,7 +418,7 @@ function everReached(reached,l,code){
   return false;
 }
 
-const CH_ORDER=['Digital_Marketing','Third_Party','Direct_Sales','Offline_Marketing','Existing_Customer','Other'];
+const CH_ORDER=['Digital_Marketing','Third_Party','Direct_Sales','Offline_Marketing','Other'];
 /* the validated categorical set, not six hexes of their own - two of the old
    ones sat under the 3:1 floor a mark needs against the card. "Other" is the
    residual bucket and takes the recessive tone on purpose. */
