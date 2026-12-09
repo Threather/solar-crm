@@ -15,12 +15,13 @@ const LIST_GROUPS=[
   ['Products',['__products','panel_brand','inverter_brand','battery_brand','roof_type','phase_type']],
   ['Customers',['customer_type','lead_desc','lost_reason']],
   ['After-sale',['as_cause','as_pic']],
-  ['Team and office',['install_team','off_reason','agent','edc_branch','account_type']]];
+  ['Team and office',['__salesteam','install_team','off_reason','agent','edc_branch','account_type']]];
 
 async function renderLists(){
   if(ME.role!=='admin'){
     $('main').innerHTML=blank('Lists are admin only','Ask an admin to change a dropdown.');return;}
   /* Models & photos is its own table, drawn by app-products.js */
+  if(LISTKEY==='__salesteam')return renderSalesTeam();
   if(LISTKEY==='__products'){
     $('main').innerHTML=`<h2 style="margin-bottom:14px">Lists</h2><div class="lslayout">${lsNav()}<div class="lscard wide" id="prodcard"></div></div>`;
     return renderProducts();
@@ -71,7 +72,7 @@ async function renderLists(){
   if(LISTFLASH){const f=LISTFLASH;setTimeout(()=>{if(LISTFLASH===f){LISTFLASH=null;document.querySelectorAll('.lssaved').forEach(e=>e.remove());}},1800);}
 }
 function lsNav(){
-  const label=k=>k==='__products'?'Models & photos':(VOCAB_LISTS.find(l=>l[0]===k)||[])[1]||k;
+  const label=k=>k==='__salesteam'?'Sales team':k==='__products'?'Models & photos':(VOCAB_LISTS.find(l=>l[0]===k)||[])[1]||k;
   const grouped=new Set(LIST_GROUPS.flatMap(g=>g[1]));
   const groups=LIST_GROUPS.concat([['Other',VOCAB_LISTS.map(l=>l[0]).filter(k=>!grouped.has(k))]]).filter(g=>g[1].length);
   return `<nav class="lsnav">${groups.map(([g,keys])=>`<div class="lsgroup">${esc(g)}</div>`+keys.map(k=>
@@ -171,4 +172,29 @@ async function agentRename(id){
   if(l.error){toast('Renamed in the list, but the leads did not follow. '+why(l.error));}
   else toast('Renamed'+(l.data&&l.data.length?' · '+l.data.length+' lead'+(l.data.length===1?'':'s')+' updated':''));
   LISTFLASH=id;await loadVocab();renderLists();
+}
+
+
+/* ---------------- Sales team (client, 9 Dec 2026) ----------------
+   Who is on the sales team today. Switched on: in the Sale engineer box on
+   New lead and the lead window, and Automatic gives them new leads. Switched
+   off (left, or on leave): out of both; the leads they hold stay theirs. */
+async function renderSalesTeam(){
+  const [pr,lr]=await Promise.all([sb.from('profiles').select('id,full_name,role,is_active,sales_off').in('role',['sales','manager']).eq('is_active',true).order('full_name'),
+    fetchLeads(q=>q)]);
+  if(pr.error){$('main').innerHTML=blank('Could not load the team',why(pr.error));return;}
+  const open=id=>lr.filter(l=>l.assigned_to===id&&!TERMINAL.includes(l.stage_code)).length;
+  $('main').innerHTML=`<h2 style="margin-bottom:14px">Lists</h2><div class="lslayout">${lsNav()}<div class="lscard">
+    <h3>Sales team</h3>
+    <table class="lstable"><thead><tr><th>Name</th><th>Role</th><th>Open leads</th><th>On the team</th></tr></thead><tbody>
+    ${(pr.data||[]).map(p=>`<tr><td><b>${esc(p.full_name)}</b></td><td>${p.role==='manager'?'Manager':'Sales'}</td><td>${open(p.id)}</td>
+      <td class="lsst"><label class="lsswitch"><input type="checkbox" ${p.sales_off?'':'checked'} onchange="salesTeamSet('${p.id}',this)"><i></i></label></td></tr>`).join('')}
+    </tbody></table></div></div>`;
+}
+async function salesTeamSet(id,el){
+  const on=el.checked;
+  const {error}=await sb.from('profiles').update({sales_off:!on}).eq('id',id);
+  if(error){el.checked=!on;toast('Not saved. '+why(error));return;}
+  const s=STAFF.find(x=>x.id===id);if(s)s.sales_off=!on;
+  toast(on?'On the team: gets new leads':'Off the team: no new leads');
 }

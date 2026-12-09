@@ -332,7 +332,8 @@ function colApply(){
    She runs sales and marketing and could only read the list one lead at a
    time. So: filter by who holds a lead and who created it, a table of each
    person's backlog that is itself the filter, and assigning many at once. */
-const isBoss=()=>ME.role==='manager';
+/* admin too since 9 Dec 2026 (client: Cheanich and Han arrange the team as well) */
+const isBoss=()=>['manager','admin'].includes(ME.role);
 const SEL=new Set();
 const todayStr=()=>localDay(new Date());
 const isOpen=l=>!TERMINAL.includes(l.stage_code);
