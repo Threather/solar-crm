@@ -288,7 +288,7 @@ async function renderCalendar(){
         <td>${j.endKnown?workedDays(j.off,j.start,j.end):'—'}${j.visits>1&&j.visit===j.visits&&instLastEnd(j.lead)?'<span class="days">all visits '+leadWorkedDays(j.lead,j.off)+'</span>':''}</td></tr>`).join('')}</tbody></table>`
       :`<div class="sub">No installation in ${esc(monthWord)}.</div>`;
     body=`<div class="caldet">
-      <div class="section calsec"><div class="calwrap"><div class="caltitle">${esc(monthWord)}</div>${calGrid(jobs,y,m,false,true)}<div class="calteams">${legend}</div></div></div>
+      <div class="section calsec"><div class="calwrap"><div class="caltitle">${esc(monthWord)}</div>${calGrid(jobs,y,m,false)}<div class="calteams">${legend}</div></div></div>
       <div class="section"><h4>Team summary · ${esc(monthWord)}</h4>${teamSummaryHtml(teamSummary(rows,first,last))}</div>
       <div class="section"><h4>${esc(monthWord)}</h4>${list}</div></div>`;
   }
