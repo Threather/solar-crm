@@ -186,10 +186,10 @@ async function renderSalesTeam(){
   const open=id=>lr.filter(l=>l.assigned_to===id&&!TERMINAL.includes(l.stage_code)).length;
   $('main').innerHTML=`<h2 style="margin-bottom:14px">Lists</h2><div class="lslayout">${lsNav()}<div class="lscard">
     <h3>Sales team</h3>
-    <table class="lstable"><thead><tr><th>Name</th><th>Role</th><th>Open leads</th><th>On the team</th></tr></thead><tbody>
+    <div class="tablewrap"><table class="lstable"><thead><tr><th>Name</th><th>Role</th><th>Open leads</th><th class="lsst">On the team</th></tr></thead><tbody>
     ${(pr.data||[]).map(p=>`<tr><td><b>${esc(p.full_name)}</b></td><td>${p.role==='manager'?'Manager':'Sales'}</td><td>${open(p.id)}</td>
       <td class="lsst"><label class="lsswitch"><input type="checkbox" ${p.sales_off?'':'checked'} onchange="salesTeamSet('${p.id}',this)"><i></i></label></td></tr>`).join('')}
-    </tbody></table></div></div>`;
+    </tbody></table></div></div></div>`;
 }
 async function salesTeamSet(id,el){
   const on=el.checked;
