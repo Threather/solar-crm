@@ -207,7 +207,8 @@ function scopeLeads(){
 /* Won lists in the order the deals were won, the first win as row 1 and each
    new win at the bottom (client, 30 Nov 2026). Sorted here so the table, its
    pages and the export all read the same way round. */
-const wonSort=rows=>rows.slice().sort((a,b)=>String(a.stage_entered_at||'').localeCompare(String(b.stage_entered_at||''))||String(a.ref_id||'').localeCompare(String(b.ref_id||'')));
+/* newest win first (Kevin, 10 Dec 2026); the Sales Report keeps oldest first, like the client's own sheet */
+const wonSort=rows=>rows.slice().sort((a,b)=>String(b.stage_entered_at||'').localeCompare(String(a.stage_entered_at||''))||String(b.ref_id||'').localeCompare(String(a.ref_id||'')));
 function filteredLeads(){const r=colFiltered(toolbarLeads());return LEADSCOPE==='won'&&!mktOnly()?wonSort(r):r;}
 /* the toolbar's filters - dates, channel, created by, search. The heading lists
    count from these rows too, or "Has phone 72" sat over a table of 49 when
