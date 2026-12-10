@@ -90,7 +90,7 @@ async function thirdPartyHtml(MONTHS){
   const xl=set=>set.map(l=>({Ref:l.ref_id||'',Customer:l.customer_name||'',Sub:l.lead_sub_channel||'',Agent:l.agent_name||'',
     'Lead date':day(l),Qualified:qualText(l),Stage:stageName(l.stage_code),
     'Contract value':won(l)?(contract[l.id]??sale[l.id]??0):'',Paid:paid[l.id]||0}));
-  const byMonth=(title,sub)=>{const set=rows.filter(l=>l.lead_sub_channel===sub);xrows({[title]:xl(set)});
+  const byMonth=(title,sub)=>{const subs=[].concat(sub);const set=rows.filter(l=>subs.includes(l.lead_sub_channel));xrows({[title]:xl(set)});
     return repPanel(title,MONTHS.length?`<div class="tablewrap"><table class="table-compact"><thead><tr><th>Month</th>${head}</tr></thead>
       <tbody>${monthsOf(set).map(m=>`<tr><td class="nowrap">${esc(monthName(m))}</td>${cells(sum(inM(set,m)))}</tr>`).join('')}</tbody>
       <tfoot><tr class="srtotal"><td><b>Total</b></td>${cells(sum(set))}</tr></tfoot></table></div>`
@@ -122,7 +122,7 @@ async function thirdPartyHtml(MONTHS){
     <tfoot><tr class="srtotal"><td colspan="2"><b>Total</b></td>${cellsA(sum(ag))}</tr></tfoot></table></div>`
     :blank('No months to show yet',''));
   return `<h3 class="sechead">MoM — Third Party</h3>
-    <div>${byMonth("Staff","Staff")}</div><div style="margin-top:16px">${byMonth("Non Staff","Non-Staff")}</div>
+    <div>${byMonth("Staff","Staff")}</div><div style="margin-top:16px">${byMonth("One-Time Referral",["One-Time Referral","Non-Staff"])}</div>
     <div style="margin-top:16px">${agentSum}</div>
     <div style="margin-top:16px">${agent}</div>`;
 }

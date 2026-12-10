@@ -545,7 +545,7 @@ async function newDealFrom(leadId){
       <label>Did someone refer this customer?</label>
       <select id="nd-ref" onchange="ndRefShow()">
         <option value="">No - same channel as the first deal (${esc((l.lead_channel||'no channel').replace(/_/g,' '))})</option>
-        <option value="Staff">Yes - Staff</option><option value="Non-Staff">Yes - Non-Staff</option><option value="Agent">Yes - Agent</option></select>
+        <option value="Staff">Yes - Staff</option><option value="Agent">Yes - Agent</option><option value="One-Time Referral">Yes - One-Time Referral</option></select>
       <div id="nd-who" class="grid2" style="display:none;margin-top:10px">
         <div id="nd-namewrap"><label>Referrer name</label><input id="nd-name"></div>
         <div id="nd-phonewrap"><label>Referrer phone</label><input id="nd-phone"></div>
