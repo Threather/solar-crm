@@ -12,7 +12,10 @@ const BULKCOLS=['Date *','Customer name *','Phone','Customer type','Monthly bill
 const bulkWho=()=>['manager','admin'].includes(ME.role);
 function bulkDefaults(){
   let d={};try{d=JSON.parse(localStorage.getItem('bulkdef')||'{}');}catch(e){}
-  return {date:localDay(new Date()),ctype:'Residential',chan:d.chan||'Digital_Marketing',sub:d.sub||''};
+  const chan=CHANNELS[d.chan]?d.chan:'Digital_Marketing';
+  /* a remembered sub-channel that has since left the list is dropped
+     (10 Dec 2026: 22 leads came in as the old "Facebook") */
+  return {date:localDay(new Date()),ctype:'Residential',chan,sub:subChanOf(chan).includes(d.sub)?d.sub:''};
 }
 function renderBulk(){
   if(!['marketing','manager','admin'].includes(ME.role)){
