@@ -189,7 +189,8 @@ async function renderMktReport(){
   const kCpql=spend!=null&&kT.length?spend/kT.length:null;
   const cnt=set=>{const q=set.filter(everQ).length,c=set.filter(isClosedLost).length,d=set.filter(isDisqualified).length;
     return {n:set.length,ph:set.filter(l=>l.phone).length,q,c,d,y:set.length-q-d};};
-  const ZERO='<span class="quiet">—</span>';
+  /* a plain 0, not a dash (client, 10 Dec 2026) */
+  const ZERO='<span class="quiet">0</span>';
   const z=v=>v?v:ZERO;
   const pc=(a,b)=>b&&a?` <span class="quiet">${Math.round(a/b*100)}%</span>`:'';
   const MIX=[['Qualified, still open','var(--c-qual)'],['Closed-Lost','var(--c-lost)'],['Disqualified','var(--c-disq)']];
@@ -235,7 +236,7 @@ async function renderMktReport(){
     const label=n.depth===0?`<b>${esc(n.name.replace(/_/g,' '))}</b>`
       :`<span class="scsub" style="padding-left:${(n.depth-1)*18}px">${can?`<span class="sccaret">${open?'▾':'▸'}</span> `:''}${esc(n.name)}</span>`;
     return `<tr class="${n.depth===0?'scch':'scsubrow'}${can?' sctog':''}" data-id="${n.id}" data-anc="${n.anc.join(' ')}"${can?` onclick="scToggle('${n.id}')"`:''}${shown(n)?'':' style="display:none"'}>
-      <td>${label}</td><td><b>${s.n}</b></td><td>${z(s.ph)}</td><td>${z(s.q)}</td><td>${z(s.c)}</td><td>${z(s.d)}</td><td>${z(s.y)}</td><td><b>${s.n?Math.round(s.q/s.n*100)+'%':ZERO}</b></td>
+      <td>${label}</td><td><b>${s.n}</b></td><td>${z(s.ph)}</td><td>${z(s.q)}</td><td>${z(s.c)}</td><td>${z(s.d)}</td><td>${z(s.y)}</td><td><b>${s.n?Math.round(s.q/s.n*100)+'%':'<span class="quiet">0%</span>'}</b></td>
       <td class="nowrap">${trend(qa,qb)}</td><td>${mix(s)}</td></tr>`;};
   xrows({'Channel scorecard':flat.map(n=>{const s=cnt(n.set);return {Channel:n.path[0].replace(/_/g,' '),'Sub-channel':n.path.slice(1).join(' > ')||'(all)',
     Leads:s.n,'With phone':s.ph,Qualified:s.q,'Closed-Lost':s.c,Disqualified:s.d,'Not yet':s.y,
