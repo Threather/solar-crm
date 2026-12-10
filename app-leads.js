@@ -88,6 +88,10 @@ function paintLeads(){
         ${Object.keys(CHANNELS).map(c=>`<option value="${c}" ${FILTER.channel===c?'selected':''}>${esc(c.replace(/_/g,' '))}</option>`).join('')}
         <option value="__none" ${FILTER.channel==='__none'?'selected':''}>No channel set</option>
       </select>
+      ${ME.role==='marketing'?'':`<select onchange="FILTER.size=this.value;LEADPAGE=0;paintLeads()" title="System size (inverter kWac)" style="max-width:150px">
+        <option value="">All sizes</option>
+        <option value="small" ${FILTER.size==='small'?'selected':''}>&le; 10 kWac</option>
+        <option value="large" ${FILTER.size==='large'?'selected':''}>&gt; 10 kWac</option></select>`}
       <span class="daterange" title="The lead's own date">
         <input type="date" value="${FILTER.from||''}" onchange="FILTER.from=this.value;LEADPAGE=0;paintLeads()" aria-label="From">
         <span>to</span>
@@ -98,7 +102,7 @@ function paintLeads(){
         <option value="">Anyone created</option>
         ${creators().map(s=>`<option value="${s.id}" ${FILTER.by===s.id?'selected':''}>${esc(s.full_name)}</option>`).join('')}
       </select>`:''}
-      <button class="btn-line" onclick="FILTER={q:'',from:'',to:'',channel:'',by:''};COLF={};LEADPAGE=0;SEL.clear();paintLeads()">Clear</button>
+      <button class="btn-line" onclick="FILTER={q:'',from:'',to:'',channel:'',by:'',size:''};COLF={};LEADPAGE=0;SEL.clear();paintLeads()">Clear</button>
       <span class="spacer"></span>
       <div class="srgroups" id="lgchips" role="group" aria-label="Columns"></div>
       <button class="btn-line" onclick="exportLeads()" title="Exports the rows currently shown">Export CSV</button>
@@ -114,7 +118,7 @@ function setScope(s){
   LEADSCOPE=s;
   /* the dates and the channel carry across tabs: they say which leads, not
      where a lead has got to */
-  FILTER={q:'',from:FILTER.from||'',to:FILTER.to||'',channel:FILTER.channel||'',by:FILTER.by||''};
+  FILTER={q:'',from:FILTER.from||'',to:FILTER.to||'',channel:FILTER.channel||'',by:FILTER.by||'',size:FILTER.size||''};
   /* the person carries across tabs like the dates; a stage or a BOQ does not */
   COLF=COLF.eng?{eng:COLF.eng}:{};
   LEADPAGE=0;SEL.clear();
@@ -219,6 +223,9 @@ function toolbarLeads(){
   else if(FILTER.channel==='__none')rows=rows.filter(l=>!l.lead_channel);
   else if(FILTER.channel)rows=rows.filter(l=>l.lead_channel===FILTER.channel);
   if(FILTER.by)rows=rows.filter(l=>l.created_by===FILTER.by);
+  /* the two EDC sizes on inverter kWac (client, 10 Dec 2026) */
+  if(FILTER.size==='small')rows=rows.filter(l=>kwac(l)>0&&kwac(l)<=10);
+  if(FILTER.size==='large')rows=rows.filter(l=>kwac(l)>10);
   if(FILTER.q){const q=FILTER.q.toLowerCase();rows=rows.filter(l=>
     (l.customer_name||'').toLowerCase().includes(q)||(l.phone||'').includes(q)||(l.ref_id||'').toLowerCase().includes(q));}
   return rows;
