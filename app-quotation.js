@@ -617,7 +617,20 @@ function quoteHtml(q,l,c){
     }
     /* some customers are quoted with VAT and some without, so the two lines
        come off the sheet rather than being crossed out by hand */
+    /* a sheet saved before 10 Dec 2026 has no .qbrand marks: find its logo,
+       the company name heading each page and the one in the signature box */
+    function qbrandMark(){
+      document.querySelectorAll('img.logo').forEach(function(e){e.classList.add('qbrand');});
+      document.querySelectorAll('.co').forEach(function(co){
+        const b=co.querySelector('b');if(!b||b.closest('.qbrand'))return;
+        const sp=document.createElement('span');sp.className='qbrand';b.parentNode.insertBefore(sp,b);sp.appendChild(b);
+        if(sp.nextSibling&&sp.nextSibling.nodeName==='BR')sp.appendChild(sp.nextSibling);});
+      document.querySelectorAll('.sheet div > b').forEach(function(b){
+        const dv=b.parentNode;if(dv.classList.contains('qbrand')||dv.children.length!==1)return;
+        if(/SOLARWORKS SOLUTIONS/i.test(b.textContent)&&!dv.closest('.co'))dv.classList.add('qbrand');});
+    }
     function vatToggle(){
+      qbrandMark();
       const on=document.getElementById('vat-on').checked;
       document.getElementById('r-vat').style.display=on?'':'none';
       document.getElementById('r-grand').style.display=on?'':'none';
@@ -629,6 +642,9 @@ function quoteHtml(q,l,c){
          the sheet until someone asks for them - and the tick that asks for
          them is meaningless while VAT is on */
       document.getElementById('disc-box').style.display=on?'none':'';
+      /* without VAT the sheet carries no Solarworks logo or name, on both
+         pages; address and phone stay (client, 10 Dec 2026) */
+      document.querySelectorAll('.qbrand').forEach(e=>{e.style.display=on?'':'none';});
       discToggle();
     }
     /* one line per tick. A second is offered only once the first is on the
@@ -722,6 +738,7 @@ function quoteHtml(q,l,c){
       const doc=document.createElement('div');
       doc.innerHTML=document.body.innerHTML;
       doc.querySelectorAll('.bar,.vatbox').forEach(function(e){e.remove();});
+      doc.querySelectorAll('.qbrand').forEach(function(e){if(e.style.display==='none')e.remove();});
       doc.querySelectorAll('.lower').forEach(function(low){
         const l=low.querySelector('.lower-l'), fn=low.querySelector('.fn');
         if(!l||!fn)return;
@@ -1035,8 +1052,8 @@ function quoteHtml(q,l,c){
 
 <div class="sheet" contenteditable="true">
   <div class="hdr">
-    <img class="logo" src="${c.base}img/logo.png" alt="" onerror="this.remove()">
-    <div class="co"><b>${QT.company}</b><br>${QT.addr1}<br>${QT.addr2}<br>${QT.tel}</div>
+    <img class="logo qbrand" src="${c.base}img/logo.png" alt="" onerror="this.remove()">
+    <div class="co"><span class="qbrand"><b>${QT.company}</b><br></span>${QT.addr1}<br>${QT.addr2}<br>${QT.tel}</div>
   </div>
   <h1>${QT.title}</h1>
 
@@ -1174,8 +1191,8 @@ function quoteHtml(q,l,c){
 
 <div class="sheet p2" contenteditable="true">
   <div class="hdr">
-    <img class="logo" src="${c.base}img/logo.png" alt="" onerror="this.remove()">
-    <div class="co"><b>${QT.company}</b><br>${QT.addr1}<br>${QT.addr2}<br>${QT.tel}</div>
+    <img class="logo qbrand" src="${c.base}img/logo.png" alt="" onerror="this.remove()">
+    <div class="co"><span class="qbrand"><b>${QT.company}</b><br></span>${QT.addr1}<br>${QT.addr2}<br>${QT.tel}</div>
   </div>
   <h1 style="font-size:14px">${QT.terms}</h1>
   <!-- page two has no picture column on their sheet: number, description,
@@ -1206,7 +1223,7 @@ function quoteHtml(q,l,c){
       <div class="dots">${QT.dots}</div>
       <div><b>${QT.approverName}</b></div>
       <div>${QT.approverRole}</div>
-      <div><b>${QT.company}</b></div>
+      <div class="qbrand"><b>${QT.company}</b></div>
     </div>
     <div>
       <div class="agree">${QT.agree1} ${QT.agree2}<br>${QT.agree3}</div>
