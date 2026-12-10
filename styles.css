@@ -1572,3 +1572,4 @@ body.viewer #nav-new{opacity:.4!important;pointer-events:none!important;cursor:n
 .sctable tr.sctog{cursor:pointer}
 .sctable tr.sctog:hover td{background:var(--paper-2,rgba(0,0,0,.03))}
 .sctable .sccaret{display:inline-block;width:12px;color:var(--ink-soft)}
+.inclock{display:inline-flex;align-items:center;padding:6px 10px;border-radius:999px;background:rgba(46,125,50,.1);color:#2e7d32;font-size:13px;font-weight:600}

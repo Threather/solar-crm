@@ -74,9 +74,14 @@ async function renderIncentive(){
   if(!INCMONTH)INCMONTH=monthStart();
   const admin=ME.role==='admin';
 
-  const [leads,profR,payR]=await Promise.all([fetchLeads(q=>q),
+  const [leads,profR,payR,lockR]=await Promise.all([fetchLeads(q=>q),
     sb.from('profiles').select('*').order('full_name'),
-    rowsOf(()=>sb.from('lead_payments').select('id,lead_id,amount_usd,paid_on,count_month').order('id'))]);
+    rowsOf(()=>sb.from('lead_payments').select('id,lead_id,amount_usd,paid_on,count_month').order('id')),
+    sb.from('incentive_locks').select('month,data,locked_by,locked_at')]);
+  /* a locked month is read back exactly as it was saved (client, 10 Dec
+     2026): later changes to probation, tiers or payments cannot move it */
+  INCLOCKS={};(lockR&&lockR.data||[]).forEach(r=>{INCLOCKS[String(r.month).slice(0,7)]=r;});
+  const monthOf=mm=>{const L=INCLOCKS[mm.slice(0,7)];return L?{...L.data,locked:L}:null;};
   const byLead={};leads.forEach(l=>byLead[l.id]=l);
   const pays=payR.data||[];
   const allProfs=profR.data||[];
@@ -94,7 +99,7 @@ async function renderIncentive(){
     position:p.position||(p.role==='manager'?'Sales & Marketing Manager':'Sales Executive'),
     joined:p.joined_date,probation_until:p.probation_until,probation_pct:p.probation_pct,
     exclude:!!p.incentive_exclude,active:p.is_active}));
-  const cur=incMonth(people,pays,byLead,m);
+  const cur=monthOf(m)||incMonth(people,pays,byLead,m);
   /* the manager first, then the team, Han and anyone switched off last
      (client, 2 Nov 2026) */
   const last=r=>!r.active||isHanRow(r);
@@ -104,9 +109,12 @@ async function renderIncentive(){
      month: this month's hold, then the one before, back to the one paid next month */
   const holdCols=[];
   for(let k=0;k<=heldMonths;k++){
-    const src=monthAdd(m,-k), r=k?incMonth(people,pays,byLead,src):cur;
+    const src=monthAdd(m,-k), r=k?(monthOf(src)||incMonth(people,pays,byLead,src)):cur;
     holdCols.push({src,paidIn:monthAdd(m,1+heldMonths-k),by:Object.fromEntries(r.rows.map(x=>[x.id,x.held])),earned:Object.fromEntries(r.rows.map(x=>[x.id,x.earned]))});
   }
+  /* a locked month keeps the held parts it showed when it was locked, so
+     its "to be paid in" columns cannot move either */
+  if(cur.locked&&cur.hold&&cur.hold.length===holdCols.length)holdCols.splice(0,holdCols.length,...cur.hold);
   const nextPaid=holdCols[holdCols.length-1];
   INCDATA={m,cur,rows:inSheet,holdCols,nextPaid,leads,byLead,pays};
 
@@ -146,7 +154,7 @@ async function renderIncentive(){
 
   $('main').innerHTML=incHead('sales')+`
     <div class="toolbar">${myPick(m.slice(0,7),[new Date().getFullYear()+1,new Date().getFullYear(),new Date().getFullYear()-1,new Date().getFullYear()-2],`v=>{INCMONTH=v+'-01';renderIncentive();}`)}
-      <span class="spacer"></span><button class="btn-line" onclick="incExportPdf()">Export PDF</button><button class="btn-line" onclick="exportSalesIncentive()">Export Excel</button></div>
+      ${incLockBar()}<span class="spacer"></span><button class="btn-line" onclick="incExportPdf()">Export PDF</button><button class="btn-line" onclick="exportSalesIncentive()">Export Excel</button></div>
     <div class="stats">
       <div class="stat hero"><div class="n">${cash2(cur.total)}</div><div class="l">Collected in ${esc(monthName(m.slice(0,7)))}</div></div>
       <div class="stat"><div class="n">${esc(cur.tier.name)}</div><div class="l">Tier reached</div></div>
@@ -568,4 +576,30 @@ async function incExportPdf(){
   }finally{box.remove();}
   const name=INCDATA&&INCDATA.agent?'Agent Commission '+AGFROM+' to '+AGTO:monthName(INCMONTH.slice(0,7))+' - Solarworks - Sales Incentive';
   pdf.save(name+'.pdf');
+}
+
+/* ---- Lock month (10 Dec 2026) ---- admin freezes a month's figures */
+let INCLOCKS={};
+async function incLock(){
+  const D=INCDATA;if(!D)return;
+  const mm=D.m.slice(0,7);
+  if(!confirm('Lock '+monthName(mm)+'? Its figures are saved as they are now and will not change, even if probation, tiers or payments change later.'))return;
+  const c=D.cur,data={total:c.total,tier:c.tier,pool:c.pool,override:c.override,rest:c.rest,
+    rows:c.rows.map(r=>({...r})),hold:D.holdCols.map(h=>({...h}))};
+  const {error}=await sb.from('incentive_locks').upsert({month:mm+'-01',data,locked_by:ME.id,locked_at:new Date().toISOString()});
+  if(error){toast('Not locked. '+why(error));return;}
+  toast(monthName(mm)+' locked');renderIncentive();
+}
+async function incUnlock(){
+  const mm=INCDATA.m.slice(0,7);
+  if(!confirm('Unlock '+monthName(mm)+'? Its figures will be worked out again from today\'s settings.'))return;
+  const {error}=await sb.from('incentive_locks').delete().eq('month',mm+'-01');
+  if(error){toast('Not unlocked. '+why(error));return;}
+  toast(monthName(mm)+' unlocked');renderIncentive();
+}
+function incLockBar(){
+  const L=INCLOCKS[INCDATA.m.slice(0,7)];
+  if(L)return `<span class="inclock">Locked ${esc(fmtDate(L.locked_at))} by ${esc(staffName(L.locked_by))}</span>`
+    +(ME.role==='admin'?`<button class="btn-line" onclick="incUnlock()">Unlock</button>`:'');
+  return ME.role==='admin'?`<button class="btn-line" onclick="incLock()">Lock this month</button>`:'';
 }
