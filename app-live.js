@@ -29,8 +29,12 @@ function liveRedraw(){
   go(CURVIEW);
   setTimeout(()=>scrollTo(0,y),600);
 }
-function liveChanged(){
+function liveChanged(p){
   DATAVER++;
+  /* my own save coming back: the data is already fresh, no redraw */
+  const r=p&&(p.new&&Object.keys(p.new).length?p.new:p.old)||{};
+  const id=r.id,lid=r.lead_id;
+  if((id&&LIVE_SELF[id]&&Date.now()-LIVE_SELF[id]<15000)||(lid&&LIVE_SELF[lid]&&Date.now()-LIVE_SELF[lid]<15000))return;
   clearTimeout(LIVE_T);
   LIVE_T=setTimeout(liveRedraw,1500);
 }

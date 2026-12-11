@@ -740,7 +740,7 @@ function drawLostTable(rows){
     ?`<span class="clamp lostnote" title="${esc(l.lost_note)}">${esc(l.lost_note)}</span>`
     :'<span class="quiet">—</span>';
   const revised=l=>canRevise
-    ?`<textarea class="revbox" rows="2" placeholder="Shorter wording" onclick="event.stopPropagation()" onchange="saveRevised('${l.id}',this)">${esc(l.lost_note_revised||'')}</textarea>`
+    ?`<textarea class="revbox" rows="2" placeholder="Shorter wording" onclick="event.stopPropagation()" onkeydown="revKey(event,this)" onchange="saveRevised('${l.id}',this)">${esc(l.lost_note_revised||'')}</textarea>`
     :(l.lost_note_revised?esc(l.lost_note_revised):'<span class="quiet">—</span>');
   $('tablewrap').innerHTML=`<table class="losttable"><thead><tr>
     <th class="rowno">No</th><th>Ref ID</th><th>Customer</th>${th('Phone','hasphone')}${th('Referred<br>by','ref')}${th('Channel','chan')}${th('Type','ltype')}${th('Quotation','quot')}${th('Sale engineer','eng')}${th('Lost','lostm')}${th('Remark','remk')}${th('Revised remark','revrem')}
@@ -757,6 +757,13 @@ function drawLostTable(rows){
       <td class="nowrap">${fmtDate(l.stage_entered_at)}</td>
       <td class="lostrem">${lostRem(l)}</td>
       <td class="lostrev" ${canRevise?'onclick="event.stopPropagation()"':''}>${revised(l)}</td></tr>`).join('')+`</tbody></table>`;
+}
+/* Enter saves and moves to the next row's box, like Excel; Shift+Enter is a new line */
+function revKey(e,box){
+  if(e.key!=='Enter'||e.shiftKey)return;
+  e.preventDefault();
+  const all=[...document.querySelectorAll('textarea.revbox')],next=all[all.indexOf(box)+1];
+  if(next){next.focus();next.scrollIntoView({block:'nearest'});}else box.blur();
 }
 async function saveRevised(id,box){
   const v=box.value.trim()||null;

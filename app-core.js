@@ -39,6 +39,9 @@ async function netFetch(input,init){
   if(ME&&ME.viewer&&method!=='GET'&&method!=='HEAD'&&!url.includes('/rpc/log_login')&&(url.includes('/rest/v1/')||url.includes('/storage/v1/')))
     return new Response(JSON.stringify({code:'VIEWONLY',message:'View only'}),{status:403,headers:{'Content-Type':'application/json'}});
   if(write)DATAVER++;
+  /* the rows this person just changed: the realtime echo of their own save
+     must not redraw their own screen (11 Dec 2026) */
+  if(write){const m=url.match(/[?&](?:id|lead_id)=eq\.([0-9a-f-]{36})/);if(m)LIVE_SELF[m[1]]=Date.now();}
   NET_STARTED++;netBar();
   try{return await fetch(input,init);}
   finally{if(write)DATAVER++;NET_DONE++;netBar();}
@@ -46,6 +49,7 @@ async function netFetch(input,init){
 const sb = supabase.createClient(CRM_CONFIG.SUPABASE_URL, CRM_CONFIG.SUPABASE_ANON_KEY,
   {global:{fetch:netFetch}});
 
+const LIVE_SELF={};
 let ME=null, STAGES=[], STAFF=[], LEADS=[], QUOTS=[], VIEW='leads', LEADLOCK=true, LEADSAVE=null, LEADQUOTS=[], FINSCOPE='owing', EDCSCOPE='work';
 /* the Leads tab shows only live work; won and lost have their own tabs */
 let LEADSCOPE='active';
