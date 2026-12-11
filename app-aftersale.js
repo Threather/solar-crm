@@ -145,7 +145,7 @@ async function asFind(){
   ASFOUND=data;
   box.innerHTML=data.map((l,i)=>`<div class="qcard">
       <b>${esc(l.customer_name||'No name')}</b> · ${esc(l.ref_id||'no ref')} · ${esc(l.phone||'no phone')}
-      <span class="days">${esc(stageName(l.stage_code))}${l.stage_code===WON?' · Closed-Won '+fmtDate(l.stage_entered_at):''} · ${esc(sysLine(l)||'no system recorded')}</span>
+      <span class="days">${esc(stageName(l.stage_code))}${l.stage_code===WON?' · Close Won '+fmtDate(l.stage_entered_at):''} · ${esc(sysLine(l)||'no system recorded')}</span>
       <div class="acts"><button class="btn-mini" onclick="asNew(${i})">Raise a case</button></div>
     </div>`).join('');
 }
@@ -169,7 +169,7 @@ function asCard(r,l){
   const site=[l.site_address,l.commune,l.district,l.province||l.city_province].filter(Boolean).join(', ');
   $('lead-modal').innerHTML=`
     <h2>${esc(l.customer_name||'')} <span class="refid">${esc(l.ref_id||'')}</span></h2>
-    <div class="sub">${esc(l.phone||'no phone')} · ${esc(sysLine(l)||'no system recorded')}${l.stage_entered_at?' · Closed-Won '+fmtDate(l.stage_entered_at):''}</div>
+    <div class="sub">${esc(l.phone||'no phone')} · ${esc(sysLine(l)||'no system recorded')}${l.stage_entered_at?' · Close Won '+fmtDate(l.stage_entered_at):''}</div>
 
     ${past.length?`<div class="hint" style="border-left-color:var(--own-eng);color:var(--own-eng)">
       <b>${past.length} earlier case${past.length>1?'s':''} for this customer.</b>

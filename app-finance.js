@@ -84,7 +84,7 @@ async function renderFinance(){
       <div class="stat hero ${promisedThisMonth>0?'alert':''}"><div class="n">${fmtMoney(promisedThisMonth)}</div><div class="l">Outstanding payment · ${esc(monthName(thisMonth))}</div></div>
       <div class="stat"><div class="n">${dueNow.length}</div><div class="l">Follow up now</div></div>
       <div class="stat"><div class="n">${fmtMoney(totalPaid)}</div><div class="l">Payment collected</div></div>
-      <div class="stat"><div class="n">${FINROWS.length}</div><div class="l">Closed-Won</div></div>
+      <div class="stat"><div class="n">${FINROWS.length}</div><div class="l">Close Won</div></div>
       <div class="stat"><div class="n">${contracted.length}</div><div class="l">Contract signed</div></div>
     </div>
     <div class="toolbar">
@@ -327,7 +327,7 @@ function openFinance(id){
   const f=r.fin||{}, paid=finPaid(r), due=finDue(r);
   $('lead-modal').innerHTML=`
     <h2>${esc(r.customer_name)} <span class="refid">${esc(r.ref_id||'')}</span></h2>
-    <div class="sub">${esc(staffName(r.assigned_to))} · ${esc(r.lead_channel||'—')} · received ${fmtDate(r.created_at)} · Closed-Won ${fmtDate(r.stage_entered_at)}</div>
+    <div class="sub">${esc(staffName(r.assigned_to))} · ${esc(r.lead_channel||'—')} · received ${fmtDate(r.created_at)} · Close Won ${fmtDate(r.stage_entered_at)}</div>
 
     ${siteSpec(r,true)}
 
@@ -574,7 +574,7 @@ async function deletePayment(pid,leadId){
   toast('Payment removed');closeLead();renderFinance();
 }
 function exportFinance(){
-  downloadCSV('finance',['Ref ID','Customer','Closed-Won month','Received','Sale engineer',
+  downloadCSV('finance',['Ref ID','Customer','Close Won month','Received','Sale engineer',
     'Channel','Sub-channel','System type','Panel kWp','Inverter total kW',
     'Sale value (USD)','Contract total (USD)','Interest (USD)','VAT (USD)','Customer pays (USD)','Contract status','Date signed',
     'Type of account','Payment term','Payment','Loan amount (USD)','Monthly payment (USD)','Loan end date','Remark','Next follow-up',

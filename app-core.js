@@ -66,7 +66,7 @@ const monthName=m=>{const[y,mo]=m.split('-');return new Date(y,mo-1,1).toLocaleD
 const CHANNELS = {
   /* her drawing (10 Dec 2026): Facebook opens to Message and Telegram;
      Non-Staff opens to Agent and One-Time Referral */
-  'Digital_Marketing': ['Facebook - Message','Facebook - Telegram','Facebook - Comment','Facebook - Other','Tik Tok','Instagram','Call'],
+  'Digital_Marketing': ['Facebook - Messenger','Facebook - Telegram','Tik Tok','Instagram','Call'],
   'Third_Party':       ['Staff','Agent','One-Time Referral'],
   'Direct_Sales':      [],   /* filled from the active sales staff at render time */
   'Offline_Marketing': ['Ground Activation']
@@ -304,7 +304,7 @@ const CONTRACT_STATUS=['Not signed','Pending','Signed'];
 let ACCOUNT_TYPES=['SWN','SWT'];
 const BOQ_STATUS=['Pending','Done'];
 /* Why a deal was lost. A dropdown rather than free text, because "Top
-   Closed-Lost Reasons" has to be countable — a column of sentences cannot be
+   Close Lost Reasons" has to be countable — a column of sentences cannot be
    charted. The note beside it carries the detail. */
 let LOST_REASONS=['Price','Competitor','No budget','Postponed','No response','Not qualified','Other'];
 /* a follow-up lands on the same day of the month; February keeps the last day */
@@ -445,14 +445,14 @@ function qualText(l){
 }
 /* Two kinds of lost, counted apart (29 Sep 2026). A lead lost before it ever
    qualified - no number, or dropped on Information Gathering - is
-   Disqualified. One that qualified and was then lost is Closed-Lost, the
+   Disqualified. One that qualified and was then lost is Close Lost, the
    figure management reads. Both sit on stage closed_lost; qualText tells them
    apart. */
 const isClosedLost=l=>l.stage_code===LOST&&qualText(l)==='Qualified';
 const isDisqualified=l=>l.stage_code===LOST&&qualText(l)!=='Qualified';
-const lostType=l=>isClosedLost(l)?'Closed-Lost':'Disqualified';
+const lostType=l=>isClosedLost(l)?'Close Lost':'Disqualified';
 /* a Qualified Lead on every dashboard: qualified and not lost - a lead that
-   qualified and was then lost is counted as Closed-Lost, never twice
+   qualified and was then lost is counted as Close Lost, never twice
    (Kevin, 29 Sep 2026) */
 const isQualLead=l=>qualText(l)==='Qualified'&&l.stage_code!==LOST;
 /* Why a lead was lost, for the reports (29 Sep 2026). The dropdown reason when
@@ -817,7 +817,7 @@ const VOCAB_LISTS=[
   ['phase_type','Ampere & phase',()=>PHASE_TYPES,v=>PHASE_TYPES=v,'Each value must contain 1P or 3P. The inverter part number is worked out from it.'],
   ['customer_type','Customer type',()=>CUSTOMER_TYPES,v=>CUSTOMER_TYPES=v,'The first value is what a new lead starts on.'],
   ['install_team','Installation team',()=>INSTALL_TEAMS,v=>INSTALL_TEAMS=v,'The operations report groups by whatever this holds.'],
-  ['lost_reason','Closed-lost reason',()=>LOST_REASONS,v=>LOST_REASONS=v,'Offered as a numbered list when a lead is moved to Closed-Lost.'],
+  ['lost_reason','Close Lost reason',()=>LOST_REASONS,v=>LOST_REASONS=v,'Offered as a numbered list when a lead is moved to Close Lost.'],
   ['as_cause','After-sale cause',()=>AS_CAUSES,v=>AS_CAUSES=v,''],
   ['account_type','Type of account',()=>ACCOUNT_TYPES,v=>ACCOUNT_TYPES=v,''],
   ['edc_branch','EDC branch',()=>EDC_BRANCHES,v=>EDC_BRANCHES=v,''],

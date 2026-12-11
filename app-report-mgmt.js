@@ -112,7 +112,7 @@ async function mgmtCompute(P,R,PW){
   const open=rows.filter(l=>!TERMINAL.includes(l.stage_code));
   const won=rows.filter(l=>l.stage_code===WON);
   const wonInWin=won.filter(l=>inWin(l.stage_entered_at));
-  /* management reads real Closed-Lost - qualified, then lost. Disqualified
+  /* management reads real Close Lost - qualified, then lost. Disqualified
      (lost before ever qualifying) is its own number beside it */
   const lostInWin=rows.filter(l=>isClosedLost(l)&&inWin(l.stage_entered_at));
   const disqInWin=rows.filter(l=>isDisqualified(l)&&inWin(l.stage_entered_at));
@@ -254,12 +254,12 @@ async function mgmtCompute(P,R,PW){
   const reasons={};
   /* every lead lost in the range, whenever it came in (Kevin, 2 Dec 2026;
      was the range's own leads only from 5 Oct) - the same set as the
-     Closed-Lost bar, dark and light together */
+     Close Lost bar, dark and light together */
   lostInWin.forEach(l=>{const r=lostReasonOf(l);reasons[r]=(reasons[r]||0)+1;});
   /* read through quoteStage, the one rule the Lost list uses too. It had an
      'unknown' group until the client's quotation history was imported;
      lostUnknown stays so the panel cannot break if one is ever needed again */
-  /* the range's own leads lost in it - the same 35 as the Closed-Lost bar
+  /* the range's own leads lost in it - the same 35 as the Close Lost bar
      and Closed-lost status (Kevin, 5 Oct 2026) */
   const lostOwn=lostInWin;
   const lostAfter=lostOwn.filter(l=>quoteStage(l,wasQuoted(l))==='after');
@@ -313,19 +313,19 @@ async function mgmtCompute(P,R,PW){
      Chart 1 is where the window's raw leads went: Qualified, Disqualified, No
      status and Pending contact (defined below). No status overlaps Qualified,
      so the four do not add up to Raw Lead. Chart 2 takes Qualified apart:
-     Won + Closed-Lost + In progress = Qualified. Qualified and Disqualified are
+     Won + Close Lost + In progress = Qualified. Qualified and Disqualified are
      counted on when it happened, split by when the lead came in - dark in the
      window, light earlier. */
   const isNew=l=>inWin(dayOf(l));
   const split=set=>[set.filter(isNew).length,set.filter(l=>!isNew(l)).length];
   const everQual=l=>qualText(l)==='Qualified';
   /* Qualified = every lead that qualified in the window, whatever month it
-     came in. Closed-Won = every win in the window, older leads included,
+     came in. Close Won = every win in the window, older leads included,
      NOT added into Qualified - so the parts need not add up (Kevin, 5 Oct
-     2026). Closed-Lost and In progress are the qualified ones lost / open. */
+     2026). Close Lost and In progress are the qualified ones lost / open. */
   const qualSet=rows.filter(l=>everQual(l)&&inWin(qualOn[l.id]||localDay(dayOf(l))));
   const wonSet=wonInWin;
-  /* lost IN the range, like Closed-Won; anything not won or lost by the last
+  /* lost IN the range, like Close Won; anything not won or lost by the last
      day shown is still in progress on that day */
   /* the stage a lead stood on at the end of the range: its last qualifying
      move by then, else where it is now */
@@ -333,7 +333,7 @@ async function mgmtCompute(P,R,PW){
   const stageAt=l=>{const ms=(movesBy[l.id]||[]).filter(m=>localDay(m.created_at)<=today).sort((a,b)=>a.created_at.localeCompare(b.created_at));
     return ms.length&&TERMINAL.includes(l.stage_code)?ms[ms.length-1].to_stage:ms.length&&localDay(l.stage_entered_at||'')>today?ms[ms.length-1].to_stage:l.stage_code;};
   const endOk=l=>localDay(l.stage_entered_at||dayOf(l))<=today;
-  /* every Closed-Lost in the range (Kevin, 2 Dec 2026): dark = the lead came
+  /* every Close Lost in the range (Kevin, 2 Dec 2026): dark = the lead came
      in this period, light = it came in earlier and was lost now */
   const lostSet=rows.filter(l=>isClosedLost(l)&&inWin(l.stage_entered_at)&&endOk(l));
   /* In progress = every lead qualified by the last day shown and still open
@@ -375,7 +375,7 @@ async function mgmtCompute(P,R,PW){
     'Salesperson':l.assigned_to?staffName(l.assigned_to):''});
   const sheetsOf=sets=>()=>Object.fromEntries(Object.entries(sets).map(([k,v])=>[k,v.map(l=>k==='Not yet qualify'?{...leadRow(l),'Waiting on':notYetWhy(l)}:leadRow(l))]));
   const flowLabels=['Raw Lead','Qualified','Disqualified','Not yet qualify'];
-  const qualLabels=['Qualified','Closed-Won','Closed-Lost','In progress'];
+  const qualLabels=['Qualified','Close Won','Close Lost','In progress'];
 
   /* Residential against C&I, per salesperson, two columns each */
   const typePeople=people;
@@ -490,8 +490,8 @@ async function renderMgmtReport(){
         [{name:'Lead came in earlier (light)',color:['var(--c-qual-2)','var(--c-won-2)','var(--c-lost-2)','var(--c-active-2)'],values:[0,wE,lE,pE]},
          {name:'Lead came in this period (dark)',color:['var(--c-qual)','var(--c-won)','var(--c-lost)','var(--c-active)'],values:[qN,wN,lN,pN]}],
         {title:'Qualified leads',stacked:true,compact:true,
-         sheets:sheetsOf({'Qualified':qualSet.filter(isNew),'Closed-Won':wonSet,'Closed-Lost':lostSet,'In progress':progSet}),
-         cap:'Qualified: leads that came in '+per+' · Closed-Won, Closed-Lost and In progress include older leads'})}
+         sheets:sheetsOf({'Qualified':qualSet.filter(isNew),'Close Won':wonSet,'Close Lost':lostSet,'In progress':progSet}),
+         cap:'Qualified: leads that came in '+per+' · Close Won, Close Lost and In progress include older leads'})}
     </div>
 
     <div class="homegrid three mgrid">
@@ -515,7 +515,7 @@ async function renderMgmtReport(){
       ${summary.length
         ?groupChart(summary.map(r=>first(r.p)),
           [{name:'# of Active Lead',color:'var(--c-active)',values:summary.map(r=>r.active)},
-           {name:'# Closed Won',color:'var(--c-won)',values:summary.map(r=>r.won)}],
+           {name:'# Close Won',color:'var(--c-won)',values:summary.map(r=>r.won)}],
           {title:'Sales and lead summary',compact:true})
         :emptyChart('Sales and lead summary','Nobody holds a lead yet','This fills in as leads are assigned.')}
       ${repPanel('Active pipeline stage',
@@ -527,11 +527,11 @@ async function renderMgmtReport(){
              {color:'var(--c-active)',limit:MG_ACTIVE.length,order:true,keepZero:true,
               emptyWhy:'This fills in as leads move through the pipeline.'})
           :blank('Nothing open','Every lead is won or lost.'))}
-      ${repPanel('Closed-lost status',
+      ${repPanel('Close Lost status',
         lostInWin.length
           ?gRank(Object.entries(reasons),{color:'var(--c-lost)',limit:6,wrap:true,
              emptyWhy:'This fills in as leads are lost.'})
-          :blank('Nothing lost '+per,'No lead was moved to Closed-Lost in this window.'))}
+          :blank('Nothing lost '+per,'No lead was moved to Close Lost in this window.'))}
     </div>
 
     <div class="homegrid three mgrid">
@@ -568,7 +568,7 @@ async function renderMgmtReport(){
       ${moneyPie('Total contract value (USD) by each sales',tcvPeople.map(p=>[first(p),tcvBy[p.id]||0,colOf[p.id]]),
         'Nothing won '+per,'This fills in as deals are won.','Deals won '+per)}
       <!-- asked for on 16 Sep 2026 and not on their sheet; at the foot of the board (Kevin, 2 Oct 2026) -->
-      ${repPanel('Closed-lost, before or after a quotation',
+      ${repPanel('Close Lost, before or after a quotation',
         lostInWin.length
           ?gSplit([['After a quotation',lostAfter.length,'var(--c-lost)','After'],
                    ['Before any quotation',lostBefore.length,'var(--c-lost-2)','Before'],
@@ -576,7 +576,7 @@ async function renderMgmtReport(){
            +ledger([['After a quotation',lostAfter.length,''],
                     ['Before any quotation',lostBefore.length,''],
                     ...(lostUnknown.length?[['Unknown',lostUnknown.length,'imported, quotation not recorded']]:[])])
-          :blank('Nothing lost '+per,'No lead was moved to Closed-Lost in this window.'))}
+          :blank('Nothing lost '+per,'No lead was moved to Close Lost in this window.'))}
     </div>
   `;
 }

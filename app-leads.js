@@ -164,7 +164,7 @@ function wonStats(rows){
   const boq=rows.filter(l=>l.boq_status==='Done');
   const noBoq=rows.filter(l=>l.boq_status!=='Done'&&!isService(l)).length;
   return `<div class="stats">
-      <div class="stat hero"><div class="n">${rows.length}</div><div class="l">Closed-Won</div></div>
+      <div class="stat hero"><div class="n">${rows.length}</div><div class="l">Close Won</div></div>
       <div class="stat ${noBoq?'alert':''}"><div class="n">${boq.length}</div><div class="l">BOQ released</div>
         <span class="days">${noBoq?noBoq+' still waiting':'all released'}</span></div>
       ${canSeeMoney()?`<div class="stat"><div class="n">${fmtMoney(value)}</div><div class="l">Total contract value (USD)</div></div>`:''}
@@ -184,7 +184,7 @@ function allStats(rows){
 }
 function lostStats(rows){
   return `<div class="stats">
-      <div class="stat hero"><div class="n">${rows.filter(isClosedLost).length.toLocaleString()}</div><div class="l">Closed-Lost</div></div>
+      <div class="stat hero"><div class="n">${rows.filter(isClosedLost).length.toLocaleString()}</div><div class="l">Close Lost</div></div>
       <div class="stat"><div class="n">${rows.filter(isDisqualified).length.toLocaleString()}</div><div class="l">Disqualified</div></div>
     </div>`;
 }
@@ -482,8 +482,8 @@ function drawTable(){
   if(LEADSCOPE==='active')qvFill(all);
   if(!all.length){drawBulkBar();$('tablewrap').innerHTML=FILTER.q||FILTER.from||FILTER.to||FILTER.channel||FILTER.by||Object.values(COLF).some(v=>v&&v.length)
     ?blank('No matches','Nothing in this list fits the current search or filters. Clear them to see everything.')
-    :LEADSCOPE==='won'?blank('No won deals yet','Deals appear here once a sale engineer marks them Closed-Won.')
-    :LEADSCOPE==='lost'?blank('Nothing lost','Leads marked Closed-Lost are kept here.')
+    :LEADSCOPE==='won'?blank('No won deals yet','Deals appear here once a sale engineer marks them Close Won.')
+    :LEADSCOPE==='lost'?blank('Nothing lost','Leads marked Close Lost are kept here.')
     :blank('No active leads','New leads land here as soon as they are created.');return;}
   if(mktOnly())all=mktSort(all);
   const pages=Math.ceil(all.length/PAGE_SIZE);
@@ -511,7 +511,7 @@ const LEAD_GROUPS=[['contact','Contact','cust'],['source','Source','deal'],['pro
   ['remarks','Remarks','inst'],['system','System','sys'],['quots','Quotations','money']];
 const LG_OF={'phone':'contact','description':'contact','deal type':'source','referred by':'source','channel':'source','stage':'progress','qualified':'progress',
   'sale engineer':'progress','follow-up':'progress','aging':'progress','quotation':'progress','sale value':'progress',
-  'site engineer':'progress','boq':'progress','schedule':'progress','edc':'progress','closed-won':'progress','type':'progress',
+  'site engineer':'progress','boq':'progress','schedule':'progress','edc':'progress','close won':'progress','type':'progress',
   'lost':'progress','remarks':'remarks','remark':'remarks','revised remark':'remarks'};
 const lgKey=()=>'leadgroups:'+(ME&&ME.id);
 function lgHidden(){try{return JSON.parse(localStorage.getItem(lgKey())||'[]');}catch(e){return [];}}
@@ -702,7 +702,7 @@ function toggleRemarks(box){
 /* Won deals are a build schedule, not a pipeline, so the columns change */
 function drawWonTable(rows){
   $('tablewrap').innerHTML=`<table><thead><tr>
-    <th class="rowno">No</th><th>Ref ID</th><th>Customer</th>${th('Phone','hasphone')}${th('Referred<br>by','ref')}${th('Channel','chan')}${canSeeMoney()?'<th>Sale value</th>':''}${th('Sale engineer','eng')}${th('Site engineer','site')}${th('BOQ','boq')}${th('Schedule','sched')}${ME.role==='admin'?'<th>EDC</th>':''}${th('Closed-Won','wonm')}
+    <th class="rowno">No</th><th>Ref ID</th><th>Customer</th>${th('Phone','hasphone')}${th('Referred<br>by','ref')}${th('Channel','chan')}${canSeeMoney()?'<th>Sale value</th>':''}${th('Sale engineer','eng')}${th('Site engineer','site')}${th('BOQ','boq')}${th('Schedule','sched')}${ME.role==='admin'?'<th>EDC</th>':''}${th('Close Won','wonm')}
   </tr></thead><tbody>`+rows.map((l,i)=>`
     <tr class="rowlink" onclick="openLead('${l.id}')">
       <td class="rowno">${ROWNO+i+1}</td><td class="refid">${esc(l.ref_id||'—')}</td>
@@ -751,7 +751,7 @@ function drawLostTable(rows){
       <td class="phone">${l.phone?(/[a-z@]/i.test(l.phone)?`<span class="handle">${esc(l.phone)}</span>`:phoneCell(l.phone)):'<span class="pooltag">NO PHONE</span>'}</td>
       <td>${refCell(l)}</td>
       <td>${chanCell(l)}</td>
-      <td class="nowrap">${isClosedLost(l)?'<span class="badge b-off" style="white-space:nowrap">Closed-Lost</span>':'<span class="badge" style="white-space:nowrap">Disqualified</span>'}</td>
+      <td class="nowrap">${isClosedLost(l)?'<span class="badge b-off" style="white-space:nowrap">Close Lost</span>':'<span class="badge" style="white-space:nowrap">Disqualified</span>'}</td>
       <td>${qcell(l)}</td>
       <td>${l.assigned_to?'<span class="nm">'+esc(staffName(l.assigned_to))+'</span>':'—'}</td>
       <td class="nowrap">${fmtDate(l.stage_entered_at)}</td>
@@ -793,7 +793,7 @@ async function renderPool(){
   SEL.clear();
   $('main').innerHTML=SKEL;
   /* only leads still open. After the 23 Sep 2026 import this list held 1,804
-     rows, 1,787 of them Closed-Lost enquiries nobody was ever going to call -
+     rows, 1,787 of them Close Lost enquiries nobody was ever going to call -
      a lost lead is not waiting for sales, and a pool of dead rows buries the
      seventeen that are */
   POOL=await fetchLeads(q=>q.is('assigned_to',null).not('stage_code','in','(closed_lost,closed_won)'));

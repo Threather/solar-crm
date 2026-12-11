@@ -140,7 +140,7 @@ async function renderCompareReport(){
       ${two('Raw lead target vs actual',['Raw Lead Target','Raw Lead'],[A.leadTarget,A.mktLeads],[B.leadTarget,B.mktLeads])}
       ${two('Lead stage distribution',['Raw Lead','Qualified','Disqualified','Not yet qualify'],
         [A.got.length,A.qN,A.dN,notYet(A)],[B.got.length,B.qN,B.dN,notYet(B)])}
-      ${two('Qualified leads',['Qualified','Closed-Won','Closed-Lost','In progress'],
+      ${two('Qualified leads',['Qualified','Close Won','Close Lost','In progress'],
         [A.qN,A.wN+A.wE,A.lN+A.lE,A.pN+A.pE],[B.qN,B.wN+B.wE,B.lN+B.lE,B.pN+B.pE])}
     </div>
 
@@ -165,14 +165,14 @@ async function renderCompareReport(){
     <div class="homegrid three mgrid">
       ${two('# of quotation sent',pn,byId(A,quotOf),byId(B,quotOf))}
       ${two('Sales and lead summary - # of Active Lead',pn,byId(A,activeOf),byId(B,activeOf))}
-      ${two('Sales and lead summary - # Closed Won',pn,byId(A,wonOf),byId(B,wonOf))}
+      ${two('Sales and lead summary - # Close Won',pn,byId(A,wonOf),byId(B,wonOf))}
     </div>
 
     <div class="homegrid three mgrid">
       ${hbars('Active pipeline stage',MG_ACTIVE.map(stageName),MG_ACTIVE.map(c=>pipeOf(A,c)),MG_ACTIVE.map(c=>pipeOf(B,c)))}
-      ${topR.length?hbars('Closed-lost status',topR,topR.map(r=>A.reasons[r]||0),topR.map(r=>B.reasons[r]||0))
-        :emptyChart('Closed-lost status','Nothing lost in either month','')}
-      ${two('Closed-lost, before or after a quotation',['After a quotation','Before any quotation'],
+      ${topR.length?hbars('Close Lost status',topR,topR.map(r=>A.reasons[r]||0),topR.map(r=>B.reasons[r]||0))
+        :emptyChart('Close Lost status','Nothing lost in either month','')}
+      ${two('Close Lost, before or after a quotation',['After a quotation','Before any quotation'],
         [A.lostAfter.length,A.lostBefore.length],[B.lostAfter.length,B.lostBefore.length])}
     </div>
 
@@ -203,8 +203,8 @@ async function renderCompareReport(){
         ['Qualified',A.qN,B.qN,'n'],
         ['Disqualified',A.dN,B.dN,'n'],
         ['Not yet qualify',notYet(A),notYet(B),'n'],
-        ['Closed-Won',A.wN+A.wE,B.wN+B.wE,'n'],
-        ['Closed-Lost',A.lN+A.lE,B.lN+B.lE,'n'],
+        ['Close Won',A.wN+A.wE,B.wN+B.wE,'n'],
+        ['Close Lost',A.lN+A.lE,B.lN+B.lE,'n'],
         ['In progress',A.pN+A.pE,B.pN+B.pE,'n'],
         ['Conversion %',cA,cB,'pct'],
         ['Quotations sent',quotSent(A),quotSent(B),'n'],

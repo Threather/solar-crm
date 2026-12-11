@@ -28,11 +28,11 @@ const SALE_STAGES=[
   ['pending_quotation','Pending Quotation'],
   ['quotation_sent','Quotation Sent'],
   ['follow_up','Follow Up'],
-  ['agreement_signoff','Quotation Sign Off'],
-  ['closed_won','Closed-Won'],
-  ['closed_lost','Closed-Lost']
+  ['agreement_signoff','Negotiation'],
+  ['closed_won','Close Won'],
+  ['closed_lost','Close Lost']
 ];
-/* the stage tables add Disqualified after Closed-Lost (Kevin, 8 Oct 2026), so
+/* the stage tables add Disqualified after Close Lost (Kevin, 8 Oct 2026), so
    every customer who moved in the window lands in exactly one column */
 const STAGE_COLS=[...SALE_STAGES,['disq','Disqualified']];
 
@@ -73,7 +73,7 @@ async function exportChannels(){
   const wb=XLSX.utils.book_new();
   const add=(n,rows)=>XLSX.utils.book_append_sheet(wb,rows.length?XLSX.utils.json_to_sheet(rows):XLSX.utils.aoa_to_sheet([['None']]),n);
   add('Raw Lead',D.raw.map(lead));add('Qualified',D.qual.map(lead));
-  add('Closed-Won',D.won.map(l=>({...lead(l),'Won on':localDay(l.stage_entered_at),'Contract value':D.contractOf(l)})));
+  add('Close Won',D.won.map(l=>({...lead(l),'Won on':localDay(l.stage_entered_at),'Contract value':D.contractOf(l)})));
   add('Payments',D.pays.map(p=>{const l=D.byId[p.lead_id];return {'Channel':D.name(D.chOf(l)),'Ref ID':l.ref_id||'','Customer':l.customer_name||'',
     'Paid on':localDay(p.paid_on),'Counted in':localDay(p.count_month||p.paid_on),'Amount':Number(p.amount_usd||0)};}));
   XLSX.writeFile(wb,'Performance by Channel.xlsx');
@@ -147,7 +147,7 @@ async function renderSalesReport(){
      Where a customer stood on a day is the latest of: the day they came in
      (Information Gathering), their logged moves, and their own win/loss date
      (which wins a tie). Won is never read from the log - a later purchase logs
-     a second Closed-Won. */
+     a second Close Won. */
   const TERMS=[WON,LOST,'disq'];
   const lostCol=l=>isClosedLost(l)||qualText(l)==='Qualified'?LOST:'disq';
   const evBy={};
@@ -181,7 +181,7 @@ async function renderSalesReport(){
   const wonAll=rows.filter(l=>l.stage_code===WON);
   const gotMtd=rows.filter(l=>within(dayOf(l),mtd[0],mtd[1]));
   const wonMtd=wonAll.filter(l=>within(l.stage_entered_at,mtd[0],mtd[1]));
-  /* Closed-Lost is qualified-then-lost; Disqualified is counted beside it */
+  /* Close Lost is qualified-then-lost; Disqualified is counted beside it */
   const lostMtd=rows.filter(l=>isClosedLost(l)&&within(l.stage_entered_at,mtd[0],mtd[1]));
   const disqMtd=rows.filter(l=>isDisqualified(l)&&within(l.stage_entered_at,mtd[0],mtd[1]));
   const qualMtd=gotMtd.filter(l=>isQualLead(l));
@@ -254,7 +254,7 @@ async function renderSalesReport(){
   const chMax=k=>Math.max(1,...chRows.map(r=>r[k]));
   const chCell=(r,k,fmt,col,extra)=>`<td class="chcell"><div class="chbar"><i style="width:${r[k]?Math.max(2,r[k]/chMax(k)*100):0}%;background:${col}"></i></div><span>${fmt(r[k])}${extra||''}</span></td>`;
   const chTable=`<div class="tablewrap"><table class="table-compact chtable"><thead><tr>
-      <th>Channel</th><th>Raw Lead</th><th>Qualified</th><th>Closed-Won</th><th>Contract Value</th><th>Payment Collected</th></tr></thead><tbody>`
+      <th>Channel</th><th>Raw Lead</th><th>Qualified</th><th>Close Won</th><th>Contract Value</th><th>Payment Collected</th></tr></thead><tbody>`
     +chRows.map(r=>`<tr><td><b class="nm">${esc(chName(r.c))}</b></td>
       ${chCell(r,'raw',String,'var(--c-raw)')}
       ${chCell(r,'qual',String,'var(--c-qual)',r.raw?` <span class="quiet">(${Math.round(r.qual/r.raw*100)}%)</span>`:'')}
@@ -269,7 +269,7 @@ async function renderSalesReport(){
      channels across. Each month is its own window, counted the same way as
      the MTD table; Qualified is "of that month's leads, qualified by its
      last day". */
-  const CH_MET=[['raw','Raw Lead'],['qual','Qualified'],['won','Closed-Won'],['contract','Contract Value'],['coll','Payment Collected']];
+  const CH_MET=[['raw','Raw Lead'],['qual','Qualified'],['won','Close Won'],['contract','Contract Value'],['coll','Payment Collected']];
   const chMonth=(k,a,b,c)=>{
     const inC=l=>chOf(l)===c&&chScope(l);
     if(k==='raw')return rows.filter(l=>inC(l)&&within(dayOf(l),a,b)).length;
@@ -379,7 +379,7 @@ async function renderSalesReport(){
     <div class="tablewrap"><table class="table-compact"><thead><tr>
       <th>Sale engineer</th><th>Joined Date</th><th>#Lead Contact</th>
       <th>Avg. Customer Contacted (A Day)</th><th>Avg. Sales Cycle Length (Days)</th>
-      <th>Avg. #Times Contacted</th><th>Closed-Won</th><th>Closed-Lost</th>
+      <th>Avg. #Times Contacted</th><th>Close Won</th><th>Close Lost</th>
       <th>Total Contract Value</th><th>Total Payment Collection</th>
     </tr></thead><tbody>${shown.map(p=>{
       const mineIds=new Set(mine(p.id).map(l=>l.id));
@@ -429,8 +429,8 @@ async function renderSalesReport(){
       ${repPanel('6. MTD Sales Conversion Rate %',
         gFunnel([['Total Raw Lead',gotMtd.length,'var(--viz-s2)'],
                  ['Qualified Lead',qualMtd.length,'var(--viz-s4)'],
-                 ['Closed-Won',wonMtd.length,'var(--viz-good)'],
-                 ['Closed-Lost',lostMtd.length,'var(--bad)'],
+                 ['Close Won',wonMtd.length,'var(--viz-good)'],
+                 ['Close Lost',lostMtd.length,'var(--bad)'],
                  ['Disqualified',disqMtd.length,'var(--viz-mute)']])
         +ledger([['Raw lead to qualified',pct(qualMtd.length,gotMtd.length)],
                  ['Qualified to won',pct(wonMtd.length,qualMtd.length)],
@@ -452,11 +452,11 @@ async function renderSalesReport(){
           {color:'var(--viz-1)',order:true,keepZero:true,limit:6,
            emptyWhy:'This fills in as leads move through the pipeline.'}))}
 
-      ${repPanel('MTD Closed-Lost Status',(()=>{
+      ${repPanel('MTD Close Lost Status',(()=>{
         const reasons={};lostMtd.forEach(l=>{const r=lostReasonOf(l);reasons[r]=(reasons[r]||0)+1;});
         return lostMtd.length
           ?gRank(Object.entries(reasons),{color:'var(--bad)',limit:12,wrap:true})
-          :blank('Nothing lost this month','No lead was moved to Closed-Lost in '+monthName(thisM)+'.');
+          :blank('Nothing lost this month','No lead was moved to Close Lost in '+monthName(thisM)+'.');
       })())}
     </div>
 
@@ -502,14 +502,14 @@ async function renderSalesReport(){
         shown.reduce((x,p)=>x+collectedOf(p.id,a,b),0)];});
       const t=i=>rows.reduce((x,r)=>x+r[i],0);
       return `<div style="margin-bottom:14px">${repPanel('All sales',`<div class="tablewrap"><table class="table-compact"><thead>
-        <tr><th>Month</th><th>Lead Received</th><th>#Closed-Won</th><th>Contract Value</th><th>Collection</th></tr>
+        <tr><th>Month</th><th>Lead Received</th><th>#Close Won</th><th>Contract Value</th><th>Collection</th></tr>
       </thead><tbody>${rows.map(r=>`<tr><td>${esc(monthName(r[0]))}</td><td>${r[1]}</td><td>${r[2]}</td>
         <td>${esc(cash(r[3]))}</td><td>${esc(cash(r[4]))}</td></tr>`).join('')}
       </tbody><tfoot><tr><td><b>Total</b></td><td><b>${t(1)}</b></td><td><b>${t(2)}</b></td>
         <td><b>${esc(cash(t(3)))}</b></td><td><b>${esc(cash(t(4)))}</b></td></tr></tfoot></table></div>`)}</div>`;})():''}
     ${months.length?`<div class="homegrid three">${shown.map(p=>`
       ${repPanel(p.full_name,`<div class="tablewrap"><table class="table-compact"><thead>
-        <tr><th>Month</th><th>Lead Received</th><th>#Closed-Won</th><th>Contract Value</th><th>Collection</th></tr>
+        <tr><th>Month</th><th>Lead Received</th><th>#Close Won</th><th>Contract Value</th><th>Collection</th></tr>
       </thead><tbody>${months.map(m=>{const [a,b]=monthWin(m);
         const w=mine(p.id).filter(l=>l.stage_code===WON&&within(l.stage_entered_at,a,b)).length;
         /* leads this person holds that came in that month, by lead date

@@ -81,7 +81,7 @@ async function renderEdc(){
     <p style="color:var(--ink-soft);font-size:13px;margin-bottom:14px">On-Grid and Hybrid won deals, split by inverter kWac. Dates save when you pick them.</p>
     <div class="stats">
       <div class="stat hero ${outstanding.length?'alert':''}"><div class="n">${outstanding.length}</div><div class="l">Pending</div></div>
-      <div class="stat"><div class="n">${applicable.length}</div><div class="l">Closed-Won</div></div>
+      <div class="stat"><div class="n">${applicable.length}</div><div class="l">Close Won</div></div>
       <div class="stat"><div class="n">${small.length}</div><div class="l">≤ 10 kWac</div></div>
       <div class="stat"><div class="n">${large.length}</div><div class="l">&gt; 10 kWac</div></div>
     </div>
@@ -103,7 +103,7 @@ async function renderEdc(){
       :blank('Every date is in','Nothing is waiting on EDC. A deal returns here if a new one is won, and every date already recorded is under Submitted.')):''}
 
     ${EDCSCOPE==='sent'?(started.length?`<div class="tablewrap"><table><thead><tr>
-        <th>Ref ID</th><th>Customer</th>${edcHead('Closed-Won','won')}${edcHead('System','sys')}${edcHead('Steps done','done')}<th>Progress</th>${edcHead('Waiting on','wait','The next step, or All done')}${edcHead('Sale engineer','sale')}
+        <th>Ref ID</th><th>Customer</th>${edcHead('Close Won','won')}${edcHead('System','sys')}${edcHead('Steps done','done')}<th>Progress</th>${edcHead('Waiting on','wait','The next step, or All done')}${edcHead('Sale engineer','sale')}
       </tr></thead><tbody>`+(fStarted.length?'':`<tr><td colspan="9">${blank('Nothing matches','Clear the filters.')}</td></tr>`)+fStarted.map(l=>{
         const fl=edcFields(l),d=edcDone(l);
         return `<tr class="rowlink" onclick="edcReview('${l.id}')">
@@ -120,7 +120,7 @@ async function renderEdc(){
 
     ${EDCSCOPE==='miss'?(pending.length?`<h3 style="font-size:15px;margin:0 0 6px">Missing information (${pending.length})</h3>
       <p style="color:var(--ink-soft);font-size:13px;margin-bottom:10px">Not placed yet. The sale engineer needs to finish the spec.</p>
-      <div class="tablewrap"><table><thead><tr><th>Ref ID</th><th>Customer</th>${edcHead('Closed-Won','won')}${edcHead('Missing','miss')}${edcHead('Sale engineer','sale')}</tr></thead><tbody>`
+      <div class="tablewrap"><table><thead><tr><th>Ref ID</th><th>Customer</th>${edcHead('Close Won','won')}${edcHead('Missing','miss')}${edcHead('Sale engineer','sale')}</tr></thead><tbody>`
       +(fPending.length?'':`<tr><td colspan="5">${blank('Nothing matches','Clear the filters.')}</td></tr>`)+fPending.map(l=>`<tr class="rowlink" onclick="openLead('${l.id}')">
         <td class="refid">${esc(l.ref_id||'—')}</td><td><b>${esc(l.customer_name)}</b></td>
         <td class="nowrap">${fmtDate(l.stage_entered_at)}</td>
@@ -141,7 +141,7 @@ async function edcReview(id){
   const fl=edcFields(l)||[];
   $('lead-modal').innerHTML=`
     <h2>${esc(l.customer_name)} <span class="refid">${esc(l.ref_id||'')}</span></h2>
-    <div class="sub">${esc(sysLine(l))} · Closed-Won ${fmtDate(l.stage_entered_at)} · ${esc(staffName(l.assigned_to))}</div>
+    <div class="sub">${esc(sysLine(l))} · Close Won ${fmtDate(l.stage_entered_at)} · ${esc(staffName(l.assigned_to))}</div>
 
     <div class="section sec-edc"><h4>EDC steps</h4>
       <div class="grid2">

@@ -54,7 +54,7 @@ async function renderYearReport(){
   const moneyAxis=v=>!v?'$0':v>=1000?'$'+(v/1000)+'k':'$'+v;
 
   const def=[['Raw lead (all channels)','raw','n'],['Raw lead (marketing)','mkt','n'],['Raw lead target','target','n'],
-    ['Qualified','qual','n'],['Disqualified','disq','n'],['Closed-Won','won','n'],['Closed-Lost','lost','n'],
+    ['Qualified','qual','n'],['Disqualified','disq','n'],['Close Won','won','n'],['Close Lost','lost','n'],
     ['Conversion %','conv','pct'],['Quotations sent','quot','n'],['Contract value','tcv','cash'],['Payment collected','coll','cash']];
   const fmt=(v,k)=>v==null?'':k==='cash'?cash(v):k==='pct'?pct(v):String(v);
   xpend('Month by month',['Item',...labels,'Year'],def.map(([l,k,t])=>[l,...per.map(r=>r?(t==='pct'?(r[k]==null?'':+r[k].toFixed(2)):r[k]):''),
@@ -77,7 +77,7 @@ async function renderYearReport(){
     <div class="homegrid three" style="grid-template-columns:repeat(3,minmax(0,1fr))">
       ${kpi({label:'Payment collected',value:cash(T.coll)})}
       ${kpi({label:'Contract value',value:cash(T.tcv)})}
-      ${kpi({label:'Closed-Won',value:T.won})}
+      ${kpi({label:'Close Won',value:T.won})}
       ${kpi({label:'Raw lead',value:T.raw})}
       ${kpi({label:'Qualified',value:T.qual})}
       ${kpi({label:'Conversion %',value:pct(convY)})}
@@ -85,7 +85,7 @@ async function renderYearReport(){
     <div class="homegrid mgrid cmpgrid2">
       ${groupChart(labels,[{name:'Raw lead',color:'var(--c-raw)',values:col('raw')},{name:'Qualified',color:'var(--c-qual)',values:col('qual')}],
         {title:'Leads per month',compact:true})}
-      ${groupChart(labels,[{name:'Closed-Won',color:'var(--c-won)',values:col('won')},{name:'Closed-Lost',color:'var(--c-lost)',values:col('lost')}],
+      ${groupChart(labels,[{name:'Close Won',color:'var(--c-won)',values:col('won')},{name:'Close Lost',color:'var(--c-lost)',values:col('lost')}],
         {title:'Won and lost per month',compact:true})}
     </div>
     <div class="homegrid mgrid cmpgrid2">

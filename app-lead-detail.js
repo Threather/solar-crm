@@ -424,7 +424,7 @@ async function saveLead(id,oldStage,oldAssign,oldEng,keepOpen){
      engineer have no read or write access to at all */
   const sale=val('d-sale');
   /* what is in the box now, not what changed. "Use this one" writes the sale
-     value and re-renders, so val() reports no change and the Closed-Won guard
+     value and re-renders, so val() reports no change and the Close Won guard
      below used to read that as no sale value at all. */
   const saleNow=$('d-sale')&&!$('d-sale').disabled?$('d-sale').value.trim():'';
 
@@ -442,13 +442,13 @@ async function saveLead(id,oldStage,oldAssign,oldEng,keepOpen){
   /* the reason is the whole point of the closed-lost analysis, so it is asked
      for at the moment the stage moves rather than left for someone to fill in
      later, which is to say never */
-  /* moving to Closed-Lost asks for the Remark in the salesperson's own words;
+  /* moving to Close Lost asks for the Remark in the salesperson's own words;
      admin turns it into the standard Revised remark later (29 Sep 2026) */
   if(newStage===LOST&&oldStage!==LOST&&!upd.lost_note&&!$('d-lostnote')){
     const why=prompt('Remark: why did the customer not go ahead?\n\nLeave empty to write it later.');
     if(why&&why.trim())upd.lost_note=why.trim();
   }
-  if(newStage===WON&&oldStage!==WON&&(!saleNow||Number(saleNow)<=0)){toast('Enter the final sale value before marking Closed-Won');return;}
+  if(newStage===WON&&oldStage!==WON&&(!saleNow||Number(saleNow)<=0)){toast('Enter the final sale value before marking Close Won');return;}
   /* Done with no date is the state that breaks the operations report: BOQ
      turnaround is measured from this date, and the won list shows it. Read
      what is in the boxes now, not what changed, so a date already there
@@ -761,7 +761,7 @@ async function useQuot(quotId,leadId,copyPrice,copyLabel){
 
   /* Update in place rather than re-opening the lead. A re-render reads the
      database back, and the lock switch is the save — so anything typed and
-     not yet saved (a stage moved to Closed-Won, a follow-up date, a remark
+     not yet saved (a stage moved to Close Won, a follow-up date, a remark
      half written) would be silently thrown away. Same reason addQuot inserts
      its card by hand instead of calling openLead. */
   const put=(id,v)=>{const e=$(id);if(!e)return;e.value=v??'';if(e.dataset.orig!==undefined)e.dataset.orig=e.value;};
@@ -773,7 +773,7 @@ async function useQuot(quotId,leadId,copyPrice,copyLabel){
   if($('d-beach'))dBatt();
 
   /* the sale value follows the option, and its box appears whether or not the
-     stage has reached Closed-Won */
+     stage has reached Close Won */
   if(!fe){
     put('d-sale',q.price_usd);
     const wrap=$('d-salewrap');if(wrap)wrap.style.display='block';

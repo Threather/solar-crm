@@ -172,7 +172,7 @@ async function renderMktReport(){
      phone, qualified, closed-lost, disqualified, not yet - the same tests the
      Management board uses - and qualified by lead month, last against this */
   /* qualified = ever qualified, lost since or not - Management's rule, so
-     the two boards agree; Closed-Lost is the part of it lost since */
+     the two boards agree; Close Lost is the part of it lost since */
   const everQ=l=>qualText(l)==='Qualified';
   const qualAll=got.filter(everQ);
   const withPhone=got.filter(l=>l.phone);
@@ -193,7 +193,7 @@ async function renderMktReport(){
   const ZERO='<span class="quiet">0</span>';
   const z=v=>v?v:ZERO;
   const pc=(a,b)=>b&&a?` <span class="quiet">${Math.round(a/b*100)}%</span>`:'';
-  const MIX=[['Qualified, still open','var(--c-qual)'],['Closed-Lost','var(--c-lost)'],['Disqualified','var(--c-disq)']];
+  const MIX=[['Qualified, still open','var(--c-qual)'],['Close Lost','var(--c-lost)'],['Disqualified','var(--c-disq)']];
   const mix=s=>s.n?`<span class="sqmix">${[s.q-s.c,s.c,s.d].map((v,i)=>v?`<i style="width:${v/s.n*100}%;background:${MIX[i][1]}" title="${MIX[i][0]}: ${v}"></i>`:'').join('')}</span>`:'';
   const trend=(a,b)=>`${z(a)} <span class="quiet">→</span> <b>${z(b)}</b>${b>a?' <span class="cmpup">▲</span>':b<a?' <span class="cmpdown">▼</span>':''}`;
   /* her drawing (10 Dec 2026): every channel and sub-channel always has a
@@ -201,8 +201,10 @@ async function renderMktReport(){
      open on a click. Each lead lands on exactly one leaf, so the rows add up
      to the total. Old names (Facebook, Telegram, Non-Staff) count as their
      new rows. */
-  const DM_FB={'Facebook - Message':'Message','Messenger':'Message','Facebook - Telegram':'Telegram','Telegram':'Telegram',
-    'Facebook - Comment':'Comment','Comment':'Comment','Facebook - Other':'Other','Facebook':'Other'};
+  /* 11 Dec 2026: Facebook opens to Messenger and Telegram only; Message,
+     Comment and Other are all Messenger */
+  const DM_FB={'Facebook - Messenger':'Messenger','Facebook - Message':'Messenger','Messenger':'Messenger','Facebook - Telegram':'Telegram','Telegram':'Telegram',
+    'Facebook - Comment':'Messenger','Comment':'Messenger','Facebook - Other':'Messenger','Facebook':'Messenger'};
   const pathOf=l=>{const c=chOf(l),sub=l.lead_sub_channel||'';
     if(c==='Digital_Marketing'&&DM_FB[sub])return [c,'Facebook',DM_FB[sub]];
     if(c==='Third_Party'){
@@ -211,18 +213,32 @@ async function renderMktReport(){
       if(sub==='Non-Staff'||sub==='One-Time Referral')return [c,'Non-Staff','One-Time Referral'];}
     return [c,sub||'(no sub-channel)'];};
   const dsNames=STAFF.filter(x=>['sales','manager'].includes(x.role)&&x.is_active&&!x.sales_off).map(x=>x.full_name).concat(['Han']);
-  const SKEL=[['Digital_Marketing','Facebook','Message'],['Digital_Marketing','Facebook','Telegram'],['Digital_Marketing','Facebook','Comment'],['Digital_Marketing','Facebook','Other'],['Digital_Marketing','Tik Tok'],
+  const SKEL=[['Digital_Marketing','Facebook','Messenger'],['Digital_Marketing','Facebook','Telegram'],['Digital_Marketing','Tik Tok'],
     ['Digital_Marketing','Instagram'],['Digital_Marketing','Call'],['Offline_Marketing','Ground Activation'],
     ...dsNames.map(n=>['Direct_Sales',n]),['Third_Party','Staff'],
-    ...AGENTS.map(a=>['Third_Party','Non-Staff','Agent',a]),['Third_Party','Non-Staff','One-Time Referral']];
+    ['Third_Party','Non-Staff','Agent'],['Third_Party','Non-Staff','One-Time Referral']];
   const root={kids:[],by:{}};
   const nodeAt=path=>{let n=root;path.forEach(k=>{if(!n.by[k]){const m={name:k,kids:[],by:{},set:[],all:[]};n.by[k]=m;n.kids.push(m);}n=n.by[k];});return n;};
   [...MKT_CH,'Other'].forEach(c=>nodeAt([c]));SKEL.forEach(nodeAt);
   const place=(l,key)=>{let n=root;for(const k of pathOf(l)){if(!n.by[k]){const m={name:k,kids:[],by:{},set:[],all:[]};n.by[k]=m;n.kids.push(m);}n=n.by[k];n[key].push(l);}};
   got.forEach(l=>place(l,'set'));rows.forEach(l=>place(l,'all'));
+  /* won in the window, whatever month the lead came in - a referrer with a
+     win counts as active that month (11 Dec 2026) */
+  const wonIn=l=>l.stage_code==='closed_won'&&l.stage_entered_at&&localDay(l.stage_entered_at)>=mkStart&&localDay(l.stage_entered_at)<=mkEnd;
+  const placeW=l=>{let n=root;for(const k of pathOf(l)){if(!n.by[k])return;n=n.by[k];(n.won=n.won||[]).push(l);}};
+  rows.filter(wonIn).forEach(placeW);
   const skelKey=new Set(SKEL.flatMap(p=>p.map((_,i)=>p.slice(0,i+1).join('>'))));
   /* drop the empty Other channel and nameless empty leaves; keep the drawing's rows at 0 */
   root.kids=root.kids.filter(n=>n.name!=='Other'||n.set.length);
+  /* her rule (11 Dec 2026): rows that are not in her drawing show only when
+     they hold leads; under Third Party only people (and Agent / One-Time
+     Referral) with a lead or a win in the window show */
+  const active=n=>n.set.length>0||(n.won||[]).length>0;
+  const prune=(n,path)=>{n.kids=n.kids.filter(k=>{const kp=[...path,k.name],key=kp.join('>');
+      const inTP=kp[0]==='Third_Party'&&kp.length>=3;
+      return inTP?active(k):(skelKey.has(key)||k.set.length>0);});
+    n.kids.forEach(k=>prune(k,[...path,k.name]));};
+  root.kids.forEach(c=>prune(c,[c.name]));
   let NID=0;const flat=[];
   const walk=(n,depth,anc,path)=>{n.id='sc'+(NID++);n.depth=depth;n.anc=anc;n.path=path;flat.push(n);
     n.kids.sort((x,y)=>{const sx=skelKey.has([...path,x.name].join('>')),sy=skelKey.has([...path,y.name].join('>'));
@@ -239,11 +255,11 @@ async function renderMktReport(){
       <td>${label}</td><td><b>${s.n}</b></td><td>${z(s.ph)}</td><td>${z(s.q)}</td><td>${z(s.c)}</td><td>${z(s.d)}</td><td>${z(s.y)}</td><td><b>${s.n?Math.round(s.q/s.n*100)+'%':'<span class="quiet">0%</span>'}</b></td>
       <td class="nowrap">${trend(qa,qb)}</td><td>${mix(s)}</td></tr>`;};
   xrows({'Channel scorecard':flat.map(n=>{const s=cnt(n.set);return {Channel:n.path[0].replace(/_/g,' '),'Sub-channel':n.path.slice(1).join(' > ')||'(all)',
-    Leads:s.n,'With phone':s.ph,Qualified:s.q,'Closed-Lost':s.c,Disqualified:s.d,'Not yet':s.y,
+    Leads:s.n,'With phone':s.ph,Qualified:s.q,'Close Lost':s.c,Disqualified:s.d,'Not yet':s.y,
     ['Qualified '+prevWord]:n.all.filter(l=>inMonth(l,prevM)&&everQ(l)).length,['Qualified '+monthName(thisM)]:n.all.filter(l=>inMonth(l,thisM)&&everQ(l)).length};})});
   const T=cnt(got);
   const scorecard=got.length?`<div class="tablewrap"><table class="table-compact sctable"><thead><tr>
-      <th>Channel / Sub-channel</th><th>Leads</th><th>With phone</th><th>Qualified</th><th>Closed-Lost</th><th>Disqualified</th><th>Not yet</th><th>Qualified %</th>
+      <th>Channel / Sub-channel</th><th>Leads</th><th>With phone</th><th>Qualified</th><th>Close Lost</th><th>Disqualified</th><th>Not yet</th><th>Qualified %</th>
       <th>Qualified ${esc(prevWord)} → ${esc(monthName(thisM))}</th>
       <th><span class="sclegend">${MIX.map(([k,c])=>`<i style="background:${c}" title="${k}"></i>`).join('')}</span>Mix</th></tr></thead><tbody>`
     +flat.map(line).join('')

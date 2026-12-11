@@ -42,7 +42,7 @@ function exportLeads(){
   }
   /* the Lost tab exports what the Lost table shows - which kind of lost, when,
      before or after a quotation, and both remarks - so a filtered list (Type
-     Closed-Lost, Lost Sept 2026) comes out as the same rows (29 Sep 2026) */
+     Close Lost, Lost Sept 2026) comes out as the same rows (29 Sep 2026) */
   if(LEADSCOPE==='lost'){
     downloadCSV('lost-leads',['Lead date','Ref ID','Customer','Description','Phone','Customer type','Deal type','Channel','Sub-channel','Referred by',
       'Sale engineer','Type','Lost date','Quotation','Remark','Revised remark','Latest remark date','Latest remark'],
@@ -76,7 +76,7 @@ function exportLeads(){
     staffName(l.created_by),localDay(l.created_at),
     remarkDate(l.last_remark),l.last_remark?.note]);
   downloadCSV(LEADSCOPE==='won'?'won-deals':LEADSCOPE==='lost'?'lost-leads':LEADSCOPE==='all'?'all-leads':'leads',
-    ['Lead date','Ref ID','Customer','Description','Phone','Customer type','Stage','Closed-Won date','Deal type',
+    ['Lead date','Ref ID','Customer','Description','Phone','Customer type','Stage','Close Won date','Deal type',
     'Channel','Sub-channel','Referred by','Event name','Event date',
     'Address','Commune','District','Province','Type of site',
     'Monthly bill (USD)','Sale engineer',
@@ -405,7 +405,7 @@ async function loadStageHistory(ids){
   return reached;
 }
 /* stage order, so "reached quotation sent or beyond" is one comparison.
-   Closed-Lost sorts last in the list and so outranks Closed-Won, but it is an
+   Close Lost sorts last in the list and so outranks Close Won, but it is an
    outcome rather than a rung: a lead marked lost from Info Gathering has
    reached nothing. It is excluded from both the current stage and the history,
    or every lost lead counts as quoted and won. */
