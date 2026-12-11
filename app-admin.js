@@ -15,7 +15,7 @@ async function renderUsers(){
   const seen={};await Promise.all((users||[]).map(u=>sb.from('login_log').select('at').eq('user_id',u.id)
     .order('at',{ascending:false}).limit(1).then(r=>{if(r.data&&r.data[0])seen[u.id]=r.data[0].at;},()=>{})));
   $('main').innerHTML=`
-    <h2 style="margin-bottom:10px">Users</h2>${tabs}
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px"><h2 style="margin:0">Users</h2><span class="spacer" style="flex:1"></span><button class="btn-line" onclick="exportEverything()">Export everything</button></div>${tabs}
     <div class="hint"><b>Adding a new user is a two-step job:</b><br>
       1. Supabase dashboard: Authentication → Users → Add user → email + temporary password.<br>
       2. Here: fill this form to give them a CRM profile, then send them the temp password privately.</div>
@@ -172,3 +172,77 @@ async function drawActivity(){
     </tbody></table></div>${all.length>500?`<div style="color:var(--ink-soft);font-size:13px;margin-top:6px">First 500 of ${all.length} on screen; Export CSV has all.</div>`:''}`
     :`<div style="color:var(--ink-soft);padding:14px 0">Nothing in these dates.</div>`}`;
 }
+
+/* ---------------- EXPORT EVERYTHING (11 Dec 2026, client) ----------------
+   One Excel file, three sheets, admin only: Leads (one row per customer,
+   every field, won-deal money as extra columns), Timeline (one row per thing
+   that happened: payments, promised payments, quotations, remarks, stage
+   moves, after-sale cases) and Settings (users, lists, products, agents,
+   targets, incentive). Ids are written as names. */
+async function exportEverything(){
+  if(ME.role!=='admin'){toast('Admin only');return;}
+  toast('Building the export…');
+  if(!window.XLSX)await new Promise((ok,no)=>{const x=document.createElement('script');
+    x.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';x.onload=ok;x.onerror=no;document.head.appendChild(x);});
+  const all=(t,o)=>fetchAll(()=>sb.from(t).select('*').order(o||'id'));
+  const safe=p=>p.then(r=>r,()=>[]);
+  const [leads,fin,fins,pays,exp,quots,acts,cases,profs,vocab,prods,agents,targets,incset,locks]=await Promise.all([
+    all('leads'),safe(all('lead_finance','lead_id')),safe(all('lead_financials','lead_id')),safe(all('lead_payments')),
+    safe(all('lead_expected_payments')),safe(all('quotations')),safe(all('lead_activities')),safe(all('after_sales')),
+    safe(all('profiles')),safe(all('vocabularies')),safe(all('products')),safe(all('agent_details','name')),
+    safe(all('targets')),safe(all('incentive_settings')),safe(all('incentive_locks','month'))]);
+  const who={};profs.forEach(p=>who[p.id]=p.full_name);
+  const L={};leads.forEach(l=>L[l.id]=l);
+  const nice=k=>k.replace(/_usd$/,' (USD)').replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
+  const isId=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/.test(v);
+  const val=v=>v==null?'':isId(v)?(who[v]||(L[v]?(L[v].ref_id||L[v].customer_name):v)):typeof v==='object'?JSON.stringify(v):v;
+  const F={};fin.forEach(r=>F[r.lead_id]=r);const S={};fins.forEach(r=>S[r.lead_id]=r);
+  /* sheet 1: one row per lead */
+  const skip=new Set(['id','ref_id','customer_name','stage_code','qualification','assigned_to','is_deleted']);
+  const leadRows=leads.map(l=>{const o={'Ref ID':l.ref_id||'','Customer':l.customer_name||'',
+      'Stage':stageName(l.stage_code),'Qualification':qualText(l),'Lost type':l.stage_code==='closed_lost'?lostType(l):'',
+      'Salesperson':who[l.assigned_to]||'','Deleted':l.is_deleted?'Yes':''};
+    Object.keys(l).forEach(k=>{if(!skip.has(k)&&!(nice(k) in o))o[nice(k)]=val(l[k]);});
+    const s=S[l.id];if(s){o['Sale value (USD)']=s.final_sale_usd??'';o['Loan paid on']=s.loan_paid_on||'';}
+    const f=F[l.id];if(f)Object.keys(f).forEach(k=>{if(k!=='lead_id')o['Contract: '+nice(k)]=val(f[k]);});
+    return o;});
+  /* sheet 2: one row per event, oldest first */
+  const ref=id=>(L[id]||{}).ref_id||'',cust=id=>(L[id]||{}).customer_name||'';
+  const ev=[];
+  const push=(date,type,lead,by,amount,details)=>ev.push({'Date':date?String(date).slice(0,10):'','Type':type,'Ref ID':ref(lead),'Customer':cust(lead),
+    'Who':who[by]||'','Amount (USD)':amount??'','Details':details||''});
+  pays.forEach(p=>push(p.paid_on,'Payment',p.lead_id,p.created_by,Number(p.amount_usd||0),
+    [p.note,p.other_fee_usd?('Fee '+p.other_fee_usd+(p.other_fee_note?' '+p.other_fee_note:'')):'',p.count_month?('Counted in '+String(p.count_month).slice(0,7)):''].filter(Boolean).join(' · ')));
+  exp.forEach(p=>push(p.expected_on,'Promised payment',p.lead_id,p.created_by,Number(p.amount_usd||0),p.note));
+  quots.forEach(q=>push(q.released_date||q.created_at,'Quotation',q.lead_id,q.provided_by,Number(q.price_usd||0),
+    [q.system_type,q.ampere_phase,q.panel_pcs!=null?q.panel_pcs+' pcs '+(q.panel_brand||'')+(q.panel_watt?' '+q.panel_watt+'W':''):'',
+     q.inverter_brand?(q.inverter_pcs||1)+' x '+q.inverter_brand+' '+(q.inverter_kw||'')+'kW':'',
+     q.battery_brand?q.battery_brand+' '+(q.battery_kwh||'')+'kWh':'',q.note].filter(Boolean).join(' · ')));
+  acts.forEach(a=>{const stage=a.activity_type==='stage_change';
+    push(a.note_date||a.created_at,stage?'Stage move':a.activity_type==='note'?'Remark':nice(a.activity_type||'Remark'),a.lead_id,a.actor_id,'',
+      stage?[a.from_stage?stageName(a.from_stage):'',stageName(a.to_stage)].filter(Boolean).join(' → ')+(a.note?' · '+a.note:''):a.note);});
+  cases.forEach(c=>push(c.issue_date||c.created_at,'After-sale case',c.lead_id,c.created_by,'',
+    ['Status: '+(c.status||''),c.cause?'Cause: '+c.cause:'',c.problem_detail?'Problem: '+c.problem_detail:'',c.solution?'Solution: '+c.solution:'',
+     c.solved_by?'Solved by: '+c.solved_by:'',c.pic_name?'PIC: '+c.pic_name:'',
+     [c.level1_date,c.level2_date,c.level3_date].filter(Boolean).length?'Levels: '+[c.level1_date,c.level2_date,c.level3_date].filter(Boolean).join(', '):''].filter(Boolean).join(' · ')));
+  ev.sort((a,b)=>String(a.Date).localeCompare(String(b.Date)));
+  /* sheet 3: settings, one block per section */
+  const set=[];const row=(sec,o)=>set.push(Object.assign({'Section':sec},o));
+  profs.forEach(p=>row('User',{'Name':p.full_name,'Detail 1':p.email,'Detail 2':roleWord?roleWord(p):p.role,'Detail 3':p.is_active?'On':'Off',
+    'Detail 4':p.joined_date?'Joined '+p.joined_date:'','Detail 5':p.probation_until?'Probation until '+p.probation_until+(p.probation_pct!=null?' at '+p.probation_pct+'%':''):'',
+    'Detail 6':p.position||'','Detail 7':p.sales_off?'Off the sales team':''}));
+  vocab.forEach(v=>row('List: '+((VOCAB_LISTS.find(x=>x[0]===v.list_key)||[])[1]||v.list_key),{'Name':v.value,'Detail 1':v.is_active?'In use':'Hidden','Detail 2':v.detail||''}));
+  prods.forEach(p=>row('Product',{'Name':[p.brand,p.size].filter(Boolean).join(' '),'Detail 1':p.kind,'Detail 2':p.model_code||'','Detail 3':p.phase||'','Detail 4':p.is_active?'In use':'Hidden'}));
+  agents.forEach(a=>row('Agent',{'Name':a.name,'Detail 1':a.phone||'','Detail 2':a.bank_name||'','Detail 3':a.bank_account||'','Detail 4':a.bank_account_name||'','Detail 5':a.contract_date?'Contract '+a.contract_date:''}));
+  targets.forEach(t=>row('Target',{'Name':t.metric,'Detail 1':String(t.month).slice(0,7),'Detail 2':t.profile_id?(who[t.profile_id]||''):'Company','Detail 3':t.value}));
+  incset.forEach(s=>row('Incentive settings',{'Name':'Tiers','Detail 1':JSON.stringify(s.tiers),'Detail 2':'Override '+s.override_pct+'%','Detail 3':'Held '+s.held_pct+'% for '+s.held_months+' months'}));
+  locks.forEach(k=>row('Incentive locked month',{'Name':String(k.month).slice(0,7),'Detail 1':'Locked '+String(k.locked_at).slice(0,10),'Detail 2':who[k.locked_by]||''}));
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(leadRows),'Leads');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(ev),'Timeline');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(set),'Settings');
+  XLSX.writeFile(wb,'solarworks-everything-'+localDay(new Date())+'.xlsx',{compression:true});
+  EXPORTED={leads:leadRows.length,events:ev.length,settings:set.length};
+  toast('Exported: '+leadRows.length+' leads, '+ev.length+' timeline rows, '+set.length+' settings');
+}
+let EXPORTED=null;
