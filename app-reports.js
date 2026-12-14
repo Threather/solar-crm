@@ -93,11 +93,11 @@ function exportLeads(){
     'Created by','Created','Latest remark date','Latest remark'],rows);
 }
 function exportQuots(){
-  downloadCSV('quotations',['Ref ID','Customer','System type','Ampere & phase',
+  downloadCSV('quotations',['Ref ID','Customer','Address','Commune','District','Province','System type','Ampere & phase',
     'Roof type','Panel brand','Panel watt','Panel pcs','Panel kWp',
     'Inverter brand','Inverter kW each','Inverter pcs','Inverter total kW',
     'Battery brand','Battery kWh','Price (USD)','Released','By'],
-    filteredQuots().map(q=>[q.leads?.ref_id,q.leads?.customer_name,q.system_type,q.ampere_phase,
+    filteredQuots().map(q=>[q.leads?.ref_id,q.leads?.customer_name,q.leads?.site_address,q.leads?.commune,q.leads?.district,q.leads?.province||q.leads?.city_province,q.system_type,q.ampere_phase,
       q.roof_type,q.panel_brand,q.panel_watt,q.panel_pcs,q.panel_kwp,
       q.inverter_brand,q.inverter_kw,q.inverter_pcs,q.inverter_kw_total,
       q.battery_brand,q.battery_kwh,
@@ -1127,7 +1127,7 @@ async function renderQuots(){
      two relationships between these tables, and an unqualified embed is
      ambiguous (PGRST201). This one is the quotation's own lead. */
   const {data:quots,error}=await rowsOf(()=>sb.from('quotations')
-    .select('*, leads!quotations_lead_id_fkey(ref_id, customer_name)').order('created_at',{ascending:false}).order('id'));
+    .select('*, leads!quotations_lead_id_fkey(ref_id, customer_name, site_address, commune, district, province, city_province)').order('created_at',{ascending:false}).order('id'));
   if(error){$('main').innerHTML=blank('Could not load quotations','Check your connection and refresh. If it keeps happening, tell your admin.');return;}
   QUOTS=quots||[];
   /* only offer months that actually have quotations, newest first */
@@ -1146,6 +1146,8 @@ async function renderQuots(){
     <div class="tablewrap" id="quotwrap"></div>`;
   drawQuots();
 }
+/* the customer's site, street to province (client, 14 Dec 2026) */
+const qAddr=q=>{const l=q.leads||{};return [l.site_address,l.commune,l.district,l.province||l.city_province].filter(Boolean).join(', ');};
 function filteredQuots(){
   let rows=QUOTS;
   const day=q=>localDay(q.released_date||q.created_at);
@@ -1161,10 +1163,11 @@ function drawQuots(){
     ?blank('No matches','No quotation fits the current search or dates.')
     :blank('No quotations yet','An engineer releases a quotation from inside a lead, and it is logged here.');return;}
   $('quotwrap').innerHTML=`<table><thead><tr>
-      <th>Ref ID</th><th>Customer</th><th>System</th><th>Panels</th><th>Inverter</th><th>Battery</th><th>Price</th><th>Released</th><th>By</th><th>Document</th>
+      <th>Ref ID</th><th>Customer</th><th>Address</th><th>System</th><th>Panels</th><th>Inverter</th><th>Battery</th><th>Price</th><th>Released</th><th>By</th><th>Document</th>
     </tr></thead><tbody>`+rows.map(q=>`
       <tr><td class="refid">${esc(q.leads?.ref_id||'—')}</td>
       <td><b>${esc(q.leads?.customer_name||'?')}</b></td>
+      <td style="white-space:normal;overflow-wrap:anywhere;min-width:150px;max-width:220px">${esc(qAddr(q))||'<span class="quiet">—</span>'}</td>
       <td>${esc(q.system_type||'—')}<span class="days">${esc(q.ampere_phase||'')}</span></td>
       <td>${q.panel_pcs??'—'} ${esc(q.panel_brand||'')}<span class="days">${q.panel_kwp?q.panel_kwp+' kWp':''}</span></td>
       <td>${q.inverter_pcs??'—'} × ${q.inverter_kw??'—'}kW ${esc(q.inverter_brand||'')}<span class="days">${q.inverter_kw_total?q.inverter_kw_total+' kW total':''}</span></td>

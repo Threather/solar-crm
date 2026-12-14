@@ -272,6 +272,10 @@ const COLSPEC={
   systype:l=>l.system_type||'—',
   /* client, 8 Dec 2026 */
   desc:l=>l.lead_description||'—',
+  street:l=>l.site_address||'—',
+  commune:l=>l.commune||'—',
+  district:l=>l.district||'—',
+  prov:l=>l.province||l.city_province||'—',
   dtype:l=>isService(l)?'Service only':isAddon(l)?'Add-on':'Full package',
   panel:l=>[l.panel_brand||'',l.panel_watt?l.panel_watt+'W':''].filter(Boolean).join(' ')||'—',
   wait:l=>{const d=daysIn(l.created_at);return d<=7?'0-7 days':d<=30?'8-30 days':d<=90?'31-90 days':'Over 90 days';}
@@ -508,7 +512,7 @@ function drawTable(){
    the one in use, and a click on the count opens every package in place. */
 /* the Sales Report's own look: its chips, its coloured band, its pins */
 const LEAD_GROUPS=[['contact','Contact','cust'],['source','Source','deal'],['progress','Progress','edc'],
-  ['remarks','Remarks','inst'],['system','System','sys'],['quots','Quotations','money']];
+  ['remarks','Remarks','inst'],['system','System','sys'],['addr','Address','addr'],['quots','Quotations','money']];
 const LG_OF={'phone':'contact','description':'contact','deal type':'source','referred by':'source','channel':'source','stage':'progress','qualified':'progress',
   'sale engineer':'progress','follow-up':'progress','aging':'progress','quotation':'progress','sale value':'progress',
   'site engineer':'progress','boq':'progress','schedule':'progress','edc':'progress','close won':'progress','type':'progress',
@@ -547,6 +551,12 @@ function leadGroups(rows){
   t.tHead.rows[0].insertAdjacentHTML('beforeend',sysCols.map(([h])=>th(h,{'System type':'systype',Panel:'panel'}[h]).replace('<th','<th data-g="system"')).join(''));
   [...t.tBodies[0].rows].forEach(tr=>{const id=(tr.getAttribute('onclick')||'').match(/'([^']+)'/);const l=id&&byId[id[1]];
     tr.insertAdjacentHTML('beforeend',sysCols.map(([,f])=>`<td data-g="system">${l?f(l)||'<span class="quiet">—</span>':''}</td>`).join(''));});
+  /* the Address group: the site, street to province (client, 14 Dec 2026) */
+  const adCols=[['House no. &amp; street','street',l=>l.site_address],['Commune','commune',l=>l.commune],
+    ['District','district',l=>l.district],['Province / City','prov',l=>l.province||l.city_province]];
+  t.tHead.rows[0].insertAdjacentHTML('beforeend',adCols.map(([h,k])=>th(h,k).replace('<th','<th data-g="addr"')).join(''));
+  [...t.tBodies[0].rows].forEach(tr=>{const id=(tr.getAttribute('onclick')||'').match(/'([^']+)'/);const l=id&&byId[id[1]];
+    tr.insertAdjacentHTML('beforeend',adCols.map(([,,f])=>`<td data-g="addr" class="lgaddr">${l?(f(l)?esc(f(l)):'<span class="quiet">—</span>'):''}</td>`).join(''));});
   /* the Quotations group: at the end */
   const qhead=['Quotations','Package','Latest','Price range','In use'];
   t.tHead.rows[0].insertAdjacentHTML('beforeend',qhead.map(h=>`<th data-g="quots">${h}</th>`).join(''));
