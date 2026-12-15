@@ -1576,3 +1576,21 @@ body.viewer #nav-new{opacity:.4!important;pointer-events:none!important;cursor:n
 
 /* Address group on Leads (14 Dec 2026): long typed map links must not widen the table */
 table.lgtable td.lgaddr{white-space:normal!important;overflow-wrap:anywhere;min-width:110px;max-width:200px!important}
+
+/* Quotation log (15 Dec 2026): fits the card, specs stacked, one joined KH|EN pair */
+table.qlog{min-width:0;width:100%}
+table.qlog td{vertical-align:top}
+table.qlog td.qpkg{font-size:12px;line-height:1.45}
+table.qlog td.num,table.qlog th.num{text-align:right;font-variant-numeric:tabular-nums}
+table.qlog .refid{font-family:inherit}
+table.qlog .hf-btn{font:inherit;letter-spacing:inherit;text-transform:inherit}
+.btn-line.qdoc{padding:4px 9px;font-size:12px;border-radius:0}
+.btn-line.qdoc:first-child{border-radius:7px 0 0 7px}
+.btn-line.qdoc+.qdoc{border-radius:0 7px 7px 0;margin-left:-1px}
+table.qlog td.qpkg{min-width:170px}
+table.qlog td.qcust{min-width:120px;max-width:140px;overflow-wrap:anywhere}
+table.qlog td.qdocs{white-space:nowrap!important}
+table.qlog td.qdocs .qdoc{display:inline-block;width:auto}
+table.qlog td.qplace{max-width:90px;overflow-wrap:anywhere}
+table.qlog th,table.qlog td{padding-left:8px;padding-right:8px}
+table.qlog .hf-btn{gap:3px}

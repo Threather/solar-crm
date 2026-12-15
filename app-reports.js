@@ -1134,21 +1134,29 @@ async function renderQuots(){
   const monthKeys=[...new Set(QUOTS.map(q=>localDay(q.released_date||q.created_at).slice(0,7)))].filter(Boolean).sort().reverse();
   $('main').innerHTML=`
     <h2 style="margin-bottom:6px">Quotation log</h2>
-    <p style="color:var(--ink-soft);font-size:13px;margin-bottom:14px">Every quotation released, newest first. Add quotations from inside a lead.</p>
     <div class="toolbar">
-      <input placeholder="Search customer or ref ID…" value="${esc(QFILTER.q||'')}" oninput="QFILTER.q=this.value;drawQuots()">
-      ${myPick(QFILTER.month,[...new Set(monthKeys.map(m=>m.slice(0,4)))],`v=>{QFILTER.month=v;QFILTER.date='';drawQuots();}`,true)}
-      <input type="date" title="Released on this exact date" value="${esc(QFILTER.date||'')}" onchange="QFILTER.date=this.value;QFILTER.month='';drawQuots()">
-      <button class="btn-line" onclick="QFILTER={q:'',month:'',date:''};renderQuots()">Clear</button>
+      <input placeholder="Search customer or ref ID…" value="${esc(QFILTER.q||'')}" oninput="QFILTER.q=this.value;QPAGE=0;drawQuots()">
+      ${myPick(QFILTER.month,[...new Set(monthKeys.map(m=>m.slice(0,4)))],`v=>{QFILTER.month=v;QFILTER.date='';QPAGE=0;drawQuots();}`,true)}
+      <input type="date" title="Released on this exact date" value="${esc(QFILTER.date||'')}" onchange="QFILTER.date=this.value;QFILTER.month='';QPAGE=0;drawQuots()">
+      <button class="btn-line" onclick="QFILTER={q:'',month:'',date:''};QCF={};QPAGE=0;renderQuots()">Clear</button>
       <span class="spacer"></span>
       <button class="btn-line" onclick="exportQuots()" title="Exports the rows currently shown">Export CSV</button>
     </div>
     <div class="tablewrap" id="quotwrap"></div>`;
   drawQuots();
 }
-/* the customer's site, street to province (client, 14 Dec 2026) */
-const qAddr=q=>{const l=q.leads||{};return [l.site_address,l.commune,l.district,l.province||l.city_province].filter(Boolean).join(', ');};
-function filteredQuots(){
+/* heading filters and pages (client, 15 Dec 2026): the log reads like Leads -
+   Province, District, Commune as their own columns, a ▾ on each heading that
+   sales can tick, 50 to a page */
+let QCF={}, QPAGE=0;
+const QCOL={
+  prov:['Province',q=>q.leads?.province||q.leads?.city_province||'—'],
+  dist:['District',q=>q.leads?.district||'—'],
+  comm:['Commune',q=>q.leads?.commune||'—'],
+  sys:['System',q=>q.system_type||'—'],
+  rel:['Released',q=>{const d=localDay(q.released_date||q.created_at);return d?monthName(d.slice(0,7)):'—';}],
+  by:['By',q=>q.provided_by?staffName(q.provided_by):'—']};
+function qBase(){
   let rows=QUOTS;
   const day=q=>localDay(q.released_date||q.created_at);
   if(QFILTER.month)rows=rows.filter(q=>day(q).startsWith(QFILTER.month));
@@ -1157,25 +1165,54 @@ function filteredQuots(){
     (q.leads?.customer_name||'').toLowerCase().includes(s)||(q.leads?.ref_id||'').toLowerCase().includes(s));}
   return rows;
 }
+function qCols(rows,skip){
+  for(const k in QCF){if(k===skip||!QCF[k]||!QCF[k].length)continue;
+    const want=new Set(QCF[k]);rows=rows.filter(q=>want.has(QCOL[k][1](q)));}
+  return rows;
+}
+function filteredQuots(){return qCols(qBase());}
+function qHead(k){const [label,f]=QCOL[k];
+  return `<th>${hfHead(label,QCF[k]&&QCF[k].length,`qOpenF(event,'${k}')`)}</th>`;}
+function qOpenF(ev,k){
+  const [label,f]=QCOL[k];const n={};
+  qCols(qBase(),k).forEach(q=>{const v=f(q);n[v]=(n[v]||0)+1;});
+  const vals=Object.entries(n).sort((a,b)=>k==='rel'?String(b[0]).localeCompare(a[0]):a[0]==='—'?1:b[0]==='—'?-1:a[0].localeCompare(b[0]));
+  hfOpen(ev,{title:label,values:vals,selected:QCF[k],apply:sel=>{QCF[k]=sel;QPAGE=0;drawQuots();}});
+}
+function qGo(n){QPAGE=n;drawQuots();const w=$('quotwrap');if(w)w.scrollIntoView({block:'start'});}
 function drawQuots(){
   const rows=filteredQuots();
-  if(!rows.length){$('quotwrap').innerHTML=QUOTS.length
-    ?blank('No matches','No quotation fits the current search or dates.')
-    :blank('No quotations yet','An engineer releases a quotation from inside a lead, and it is logged here.');return;}
-  $('quotwrap').innerHTML=`<table><thead><tr>
-      <th>Ref ID</th><th>Customer</th><th>Address</th><th>System</th><th>Panels</th><th>Inverter</th><th>Battery</th><th>Price</th><th>Released</th><th>By</th><th>Document</th>
-    </tr></thead><tbody>`+rows.map(q=>`
-      <tr><td class="refid">${esc(q.leads?.ref_id||'—')}</td>
-      <td><b>${esc(q.leads?.customer_name||'?')}</b></td>
-      <td style="white-space:normal;overflow-wrap:anywhere;min-width:150px;max-width:220px">${esc(qAddr(q))||'<span class="quiet">—</span>'}</td>
-      <td>${esc(q.system_type||'—')}<span class="days">${esc(q.ampere_phase||'')}</span></td>
-      <td>${q.panel_pcs??'—'} ${esc(q.panel_brand||'')}<span class="days">${q.panel_kwp?q.panel_kwp+' kWp':''}</span></td>
-      <td>${q.inverter_pcs??'—'} × ${q.inverter_kw??'—'}kW ${esc(q.inverter_brand||'')}<span class="days">${q.inverter_kw_total?q.inverter_kw_total+' kW total':''}</span></td>
-      <td>${esc(q.battery_kwh||'—')} ${esc(q.battery_brand||'')}</td>
-      <td><b>${fmtMoney(q.price_usd)}</b></td>
+  const chips=hfChips(Object.keys(QCOL).map(k=>[QCOL[k][0],QCF[k],`QCF['${k}']=[];QPAGE=0;drawQuots()`]),`QCF={};QPAGE=0;drawQuots()`);
+  if(!rows.length){$('quotwrap').innerHTML=chips+(QUOTS.length
+    ?blank('No matches','No quotation fits the current search or filters.')
+    :blank('No quotations yet','An engineer releases a quotation from inside a lead, and it is logged here.'));return;}
+  const pages=Math.ceil(rows.length/50);if(QPAGE>pages-1)QPAGE=pages-1;
+  const page=rows.slice(QPAGE*50,QPAGE*50+50);
+  const pg=`<div class="pager"><span>${(QPAGE*50+1).toLocaleString()}–${Math.min(rows.length,QPAGE*50+50).toLocaleString()} of ${rows.length.toLocaleString()}</span>
+    ${pages>1?`<button class="btn-line" onclick="qGo(0)" ${QPAGE?'':'disabled'}>First</button>
+    <button class="btn-line" onclick="qGo(${QPAGE-1})" ${QPAGE?'':'disabled'}>Previous</button>
+    <span class="pg">Page ${QPAGE+1} of ${pages}</span>
+    <button class="btn-line" onclick="qGo(${QPAGE+1})" ${QPAGE<pages-1?'':'disabled'}>Next</button>
+    <button class="btn-line" onclick="qGo(${pages-1})" ${QPAGE<pages-1?'':'disabled'}>Last</button>`:''}</div>`;
+  const dash='<span class="quiet">—</span>';
+  const pkg=q=>[
+    q.panel_pcs!=null||q.panel_brand?`${q.panel_pcs??''} ${esc(q.panel_brand||'')}${q.panel_kwp?` <span class="quiet">${q.panel_kwp} kWp</span>`:''}`:'',
+    q.inverter_kw||q.inverter_brand?`${q.inverter_pcs>1?q.inverter_pcs+' × ':''}${q.inverter_kw?q.inverter_kw+'kW ':''}${esc(q.inverter_brand||'')}`:'',
+    q.battery_kwh||q.battery_brand?`${esc(q.battery_kwh||'')}${q.battery_kwh?' kWh ':''}${esc(q.battery_brand||'')}`:'']
+    .map(x=>x.trim()).filter(Boolean).map(x=>`<div>${x}</div>`).join('')||dash;
+  $('quotwrap').innerHTML=chips+`<table class="qlog"><thead><tr>
+      <th>Customer</th>${qHead('prov')}${qHead('dist')}${qHead('comm')}${qHead('sys')}<th>Package</th><th class="num">Price</th>${qHead('rel')}${qHead('by')}<th>Quotation</th>
+    </tr></thead><tbody>`+page.map(q=>`
+      <tr><td class="qcust"><b>${esc(q.leads?.customer_name||'?')}</b><span class="days refid">${esc(q.leads?.ref_id||'')}</span></td>
+      <td class="qplace">${esc(q.leads?.province||q.leads?.city_province||'')||dash}</td>
+      <td class="qplace">${esc(q.leads?.district||'')||dash}</td>
+      <td class="qplace">${esc(q.leads?.commune||'')||dash}</td>
+      <td>${esc(q.system_type||'')||dash}<span class="days">${esc(q.ampere_phase||'')}</span></td>
+      <td class="qpkg">${pkg(q)}</td>
+      <td class="num"><b>${fmtMoney(q.price_usd)}</b></td>
       <td>${fmtDate(q.released_date)}</td>
       <td>${esc(staffName(q.provided_by))}</td>
-      <td class="nowrap"><button class="btn-line" onclick="printQuote('${q.id}',null,'km')">ខ្មែរ</button> <button class="btn-line" onclick="printQuote('${q.id}',null,'en')">English</button></td></tr>`).join('')+`</tbody></table>`;
+      <td class="qdocs"><button class="btn-line qdoc" onclick="printQuote('${q.id}',null,'km')">ខ្មែរ</button><button class="btn-line qdoc" onclick="printQuote('${q.id}',null,'en')">EN</button></td></tr>`).join('')+`</tbody></table>`+pg;
 }
 
 /* ---------------- Export Excel (26 Oct 2026, council) ----------------
