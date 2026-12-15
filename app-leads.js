@@ -143,16 +143,15 @@ function activeStats(){
       <div class="stat"><div class="n">${rows.length}</div><div class="l">In pipeline</div></div>
       <div class="stat"><div class="n">${qual.length}</div><div class="l">Qualified</div></div>
       <div class="stat"><div class="n">${waiting.length}</div><div class="l">Awaiting decision</div></div>
-      ${canSeeMoney()?'<div class="stat" id="qvbox"></div><div class="stat" id="paybox"></div>':''}
-    </div>`;
+      ${canSeeMoney()?'<div class="stat" id="qvbox"></div>':''}
+    </div>${canSeeMoney()?'<div class="paystage" id="paybox"></div>':''}`;
 }
 /* the customer pays in three stages - 40%, 50%, 10% of the quotation - so the
    quoted value is split the same way, one stage at a time (Kevin, 15 Dec 2026) */
 const PAY_STAGES=[40,50,10];
-let PAYST=0, PAYBASE=0;
-function payFill(){const b=$('paybox');if(!b)return;const pct=PAY_STAGES[PAYST];
-  b.innerHTML=`<div class="n">${fmtMoney(Math.round(PAYBASE*pct/100))}</div><div class="l">Stage ${PAYST+1} payment (${pct}%)</div>
-    <span class="days paypick">${PAY_STAGES.map((p,i)=>`<button type="button" class="${i===PAYST?'on':''}" onclick="PAYST=${i};payFill()">Stage ${i+1}</button>`).join('')}</span>`;}
+let PAYBASE=0;
+function payFill(){const b=$('paybox');if(!b)return;
+  b.innerHTML=PAY_STAGES.map((p,i)=>`<div class="payone"><span class="n">${fmtMoney(Math.round(PAYBASE*p/100))}</span><span class="l">Stage ${i+1} · ${p}%</span></div>`).join('');}
 /* Quoted value (client, 1 Dec 2026): the latest quotation of every lead the
    filters leave, so ticking a sale engineer gives that person's figure.
    Redrawn with the table, which is what every filter redraws. */
