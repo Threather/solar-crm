@@ -595,10 +595,19 @@ function leadGroups(rows){
   $('tablewrap').onscroll=()=>lgSync($('tablewrap'));
   requestAnimationFrame(()=>{const w=$('tablewrap');if(!w||!top)return;top.firstElementChild.style.width=w.scrollWidth+'px';
     top.style.display=w.scrollWidth>w.clientWidth?'':'none';});
-  /* No, Ref ID and Customer stay on the left while the rest scrolls - not
-     when the manager's tick column is first, which would shift them */
-  if(!t.querySelector('th.pickcol'))[...t.tHead.rows[1].cells,...[...t.tBodies[0].rows].filter(r=>!r.classList.contains('lgqrow')).flatMap(r=>[...r.cells])]
-    .forEach(c=>{const i=c.cellIndex+(noOn?0:1);if(i<3&&i>=(noOn?0:1))c.classList.add('srpin','srpin'+i);});
+  /* the tick column, No, Ref ID and Customer stay on the left while the rest
+     scrolls - for every role, the manager's tick column included (client,
+     15 Dec 2026). Each pinned column's left edge is measured, not assumed. */
+  const hrow=t.tHead.rows[1];
+  const lastPin=[...hrow.cells].findIndex(c=>/customer/i.test(c.textContent));
+  if(lastPin>=0){
+    const rows=[hrow,...[...t.tBodies[0].rows].filter(r=>!r.classList.contains('lgqrow'))];
+    rows.forEach(r=>[...r.cells].slice(0,lastPin+1).forEach((c,i)=>{c.classList.add('lgpin');if(i===lastPin)c.classList.add('lgpinlast');}));
+    const band=t.tHead.rows[0].cells[0];if(band&&!band.dataset.g)band.classList.add('lgpin');
+    requestAnimationFrame(()=>{let x=0;const lefts=[...hrow.cells].slice(0,lastPin+1).map(c=>{const v=x;x+=c.offsetWidth;return v;});
+      rows.forEach(r=>[...r.cells].slice(0,lastPin+1).forEach((c,i)=>{c.style.left=lefts[i]+'px';}));
+      if(band&&band.classList.contains('lgpin'))band.style.left='0px';});
+  }
 }
 function lgSync(el){const o=el.id==='lgtop'?$('tablewrap'):$('lgtop');if(o&&o.scrollLeft!==el.scrollLeft)o.scrollLeft=el.scrollLeft;}
 /* the packages of one lead, opened under its row */

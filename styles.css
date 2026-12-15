@@ -1594,3 +1594,9 @@ table.qlog td.qdocs .qdoc{display:inline-block;width:auto}
 table.qlog td.qplace{max-width:90px;overflow-wrap:anywhere}
 table.qlog th,table.qlog td{padding-left:8px;padding-right:8px}
 table.qlog .hf-btn{gap:3px}
+
+/* Leads: pinned left columns for every role (15 Dec 2026) */
+.srtable.lgtable .lgpin{position:sticky;background:var(--card);z-index:1}
+.srtable.lgtable thead .lgpin{z-index:3}
+.srtable.lgtable tbody tr:nth-child(even) td.lgpin{background:var(--card-alt)}
+.srtable.lgtable .lgpinlast{box-shadow:1px 0 0 var(--line)}
