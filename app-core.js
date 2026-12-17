@@ -71,7 +71,7 @@ const CHANNELS = {
   /* her drawing (10 Dec 2026): Facebook opens to Message and Telegram;
      Non-Staff opens to Agent and One-Time Referral */
   'Digital_Marketing': ['Facebook - Messenger','Facebook - Telegram','Tik Tok','Instagram','Call'],
-  'Third_Party':       ['Staff','Agent','One-Time Referral'],
+  'Third_Party':       ['Staff','Agent','One-Time Referral','Customer to Customer'],  /* Customer to Customer: client, 17 Dec 2026 */
   'Direct_Sales':      [],   /* filled from the active sales staff at render time */
   'Offline_Marketing': ['Ground Activation']
   /* Existing Customer removed (client, 8 Dec 2026): a repeat deal takes the

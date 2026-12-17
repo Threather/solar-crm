@@ -210,13 +210,15 @@ async function renderMktReport(){
     if(c==='Third_Party'){
       if(sub==='Staff')return [c,'Staff',l.referrer_name||'(no name)'];
       if(sub==='Agent')return [c,'Non-Staff','Agent',l.agent_name||'(no agent picked)'];
-      if(sub==='Non-Staff'||sub==='One-Time Referral')return [c,'Non-Staff','One-Time Referral'];}
+      if(sub==='Non-Staff'||sub==='One-Time Referral')return [c,'Non-Staff','One-Time Referral'];
+      /* its own row beside Staff and Non-Staff, the referring customer under it (client, 17 Dec 2026) */
+      if(sub==='Customer to Customer')return [c,'Customer to Customer',l.referrer_name||'(no name)'];}
     return [c,sub||'(no sub-channel)'];};
   const dsNames=STAFF.filter(x=>['sales','manager'].includes(x.role)&&x.is_active&&!x.sales_off).map(x=>x.full_name).concat(['Han']);
   const SKEL=[['Digital_Marketing','Facebook','Messenger'],['Digital_Marketing','Facebook','Telegram'],['Digital_Marketing','Tik Tok'],
     ['Digital_Marketing','Instagram'],['Digital_Marketing','Call'],['Offline_Marketing','Ground Activation'],
     ...dsNames.map(n=>['Direct_Sales',n]),['Third_Party','Staff'],
-    ['Third_Party','Non-Staff','Agent'],['Third_Party','Non-Staff','One-Time Referral']];
+    ['Third_Party','Non-Staff','Agent'],['Third_Party','Non-Staff','One-Time Referral'],['Third_Party','Customer to Customer']];
   const root={kids:[],by:{}};
   const nodeAt=path=>{let n=root;path.forEach(k=>{if(!n.by[k]){const m={name:k,kids:[],by:{},set:[],all:[]};n.by[k]=m;n.kids.push(m);}n=n.by[k];});return n;};
   [...MKT_CH,'Other'].forEach(c=>nodeAt([c]));SKEL.forEach(nodeAt);
