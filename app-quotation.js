@@ -423,6 +423,22 @@ function quoteSheetHtml(q,leadId,lang){
    untouched, and the price still comes from the quotation.
    Saved HTML is opened by other people, so it is cleaned on the way in and
    on the way out: no scripts, no handlers except the photo's own. */
+/* sheets saved before 18 Dec 2026 still carry page two's Warranty column and
+   the parts-replacement lines; the client had both removed, so they come off
+   whenever a saved sheet is opened (the stored copy is left as it was) */
+function qdocP2Trim(doc){
+  doc.querySelectorAll('.sheet.p2 table.items').forEach(t=>{
+    const h=t.tHead&&t.tHead.rows[0];
+    if(h&&h.cells.length===3){
+      h.cells[2].remove();
+      [...t.tBodies].forEach(b=>[...b.rows].forEach(r=>{if(r.cells.length===3)r.cells[2].remove();}));
+      const cg=t.querySelector('colgroup');if(cg)cg.innerHTML='<col style="width:14%"><col style="width:86%">';
+    }
+    const parts=[QT_KM.t1e,QT_EN.t1e].map(x=>x.replace(/\s+/g,''));
+    t.querySelectorAll('.ind').forEach(d=>{const tx=d.textContent.replace(/\s+/g,'');
+      if(parts.some(p=>tx.includes(p))){const n=d.nextElementSibling;if(n&&n.classList.contains('ind2')&&/MC4/.test(n.textContent))n.remove();d.remove();}});
+  });
+}
 function qdocClean(html){
   const d=new DOMParser().parseFromString('<div>'+html+'</div>','text/html');
   d.querySelectorAll('script,iframe,object,embed,link,meta,base,form').forEach(e=>e.remove());
@@ -515,6 +531,7 @@ async function qdocOpen(quotId,leadId,docId,win){
     saved.forEach(sh=>old[0].parentNode.insertBefore(doc.importNode(sh,true),old[0]));
     old.forEach(e=>e.remove());
   }
+  qdocP2Trim(doc);
   w.document.open();w.document.write('<!doctype html>'+doc.documentElement.outerHTML);w.document.close();
   qdocBind(w,q.id,row.lang,row.id,row.label||'');
 }
