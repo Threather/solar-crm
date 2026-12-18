@@ -1626,3 +1626,5 @@ table.qlog .hf-btn{gap:3px}
 .planview>div{display:flex;gap:8px;align-items:baseline}
 .planview>div span:first-child{font-size:12px;color:var(--ink-soft)}
 .planview .plantot{padding-left:14px;border-left:1px solid var(--line)}
+.planadd{margin-top:8px;font-size:12px;padding:5px 10px}
+#planrows{max-height:52vh;overflow-y:auto}

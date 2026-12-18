@@ -835,8 +835,8 @@ function dDescPick(){
 
 
 /* ---------------- Payment plan (client, 18 Dec 2026) ----------------
-   At Negotiation sales says when the customer will pay and how much: up to
-   three payments, each a date and an amount. A % button fills the amount from
+   At Negotiation sales says when the customer will pay and how much: three
+   payments to start, + Add payment for more, each a date and an amount. A % button fills the amount from
    the quotation in use (or the latest); any amount can be typed instead.
    Kept on lead_financials, which marketing and the site engineer cannot read.
    Leads > Active adds these up per month for leads still on Negotiation. */
@@ -880,7 +880,8 @@ function planAsk(cur){
     box.innerHTML=`<div class="planbox" role="dialog" aria-label="Payment plan">
       <h3>Payment plan</h3>
       <div class="sub">${base?'Quotation '+fmtMoney(base)+' · % fills the amount':'No quotation yet · type the amounts'}</div>
-      ${[0,1,2].map(i=>row(i,(cur||[])[i])).join('')}
+      <div id="planrows">${[...Array(Math.max(3,(cur||[]).length)).keys()].map(i=>row(i,(cur||[])[i])).join('')}</div>
+      <button type="button" class="btn-line planadd" id="plan-add">+ Add payment</button>
       <div class="plansum" id="plansum"></div>
       <div class="planfoot"><button type="button" class="btn-line" id="plan-x">Cancel</button><button type="button" id="plan-ok">Save plan</button></div></div>`;
     document.body.appendChild(box);
@@ -889,6 +890,9 @@ function planAsk(cur){
     box.addEventListener('input',sum);sum();
     const close=v=>{box.remove();done(v);};
     $('plan-x').onclick=()=>close(null);
+    /* as many payments as the customer needs (client, 18 Dec 2026) */
+    $('plan-add').onclick=()=>{const n=box.querySelectorAll('.planrow').length;
+      $('planrows').insertAdjacentHTML('beforeend',row(n,null));box.querySelectorAll('.planrow')[n].querySelector('.plan-on').focus();};
     $('plan-ok').onclick=()=>{
       const out=[];
       for(const r of box.querySelectorAll('.planrow')){
