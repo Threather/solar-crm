@@ -157,8 +157,9 @@ function payFill(){const b=$('paybox');if(!b)return;
     l.payment_plan.forEach(x=>{const m=String(x.on||'').slice(0,7);if(!m||m<from)return;
       const o=by[m]=by[m]||{usd:0,ids:new Set()};o.usd+=Number(x.usd||0);o.ids.add(l.id);}));
   const ms=Object.keys(by).sort();
-  b.style.display=ms.length?'':'none';
-  b.innerHTML=ms.map(m=>`<div class="payone"><span class="n">${fmtMoney(Math.round(by[m].usd))}</span><span class="l">${esc(monthName(m))} · ${by[m].ids.size} lead${by[m].ids.size===1?'':'s'}</span></div>`).join('');}
+  const miss=PLANROWS.filter(l=>COLSPEC.plan(l)==='Not set').length;
+  b.style.display=ms.length||miss?'':'none';
+  b.innerHTML=(miss?`<div class="payone paymiss" onclick="COLF.plan=['Not set'];LEADPAGE=0;paintLeads()" title="Show them"><span class="n">${miss}</span><span class="l">lead${miss===1?'':'s'} · no payment plan</span></div>`:'')+ms.map(m=>`<div class="payone"><span class="n">${fmtMoney(Math.round(by[m].usd))}</span><span class="l">${esc(monthName(m))} · ${by[m].ids.size} lead${by[m].ids.size===1?'':'s'}</span></div>`).join('');}
 /* Quoted value (client, 1 Dec 2026): the latest quotation of every lead the
    filters leave, so ticking a sale engineer gives that person's figure.
    Redrawn with the table, which is what every filter redraws. */
@@ -286,6 +287,8 @@ const COLSPEC={
   systype:l=>l.system_type||'—',
   /* client, 8 Dec 2026 */
   desc:l=>l.lead_description||'—',
+  /* Negotiation leads with and without a payment plan (client, 18 Dec 2026) */
+  plan:l=>l.stage_code!=='agreement_signoff'||l.won_wait?'Not on Negotiation':(Array.isArray(l.payment_plan)&&l.payment_plan.length?'Set':'Not set'),
   street:l=>l.site_address||'—',
   commune:l=>l.commune||'—',
   district:l=>l.district||'—',
@@ -528,7 +531,7 @@ function drawTable(){
 const LEAD_GROUPS=[['contact','Contact','cust'],['source','Source','deal'],['progress','Progress','edc'],
   ['remarks','Remarks','inst'],['system','System','sys'],['addr','Address','addr'],['quots','Quotations','money']];
 const LG_OF={'phone':'contact','description':'contact','deal type':'source','referred by':'source','channel':'source','stage':'progress','qualified':'progress',
-  'sale engineer':'progress','follow-up':'progress','aging':'progress','quotation':'progress','sale value':'progress',
+  'sale engineer':'progress','payment plan':'progress','follow-up':'progress','aging':'progress','quotation':'progress','sale value':'progress',
   'site engineer':'progress','boq':'progress','schedule':'progress','edc':'progress','close won':'progress','type':'progress',
   'lost':'progress','remarks':'remarks','remark':'remarks','revised remark':'remarks'};
 const lgKey=()=>'leadgroups:'+(ME&&ME.id);
@@ -556,6 +559,8 @@ function leadGroups(rows){
       if(tr.cells[i])tr.cells[i].insertAdjacentHTML('afterend',`<td>${l?cell(l):''}</td>`);});};
   addAfter('customer',th('Description','desc'),l=>l.lead_description?esc(l.lead_description):'<span class="quiet">—</span>');
   addAfter('channel',th('Deal type','dtype'),l=>esc(COLSPEC.dtype(l)));
+  if(canSeeMoney())addAfter('stage',th('Payment plan','plan'),l=>{const v=COLSPEC.plan(l);
+    return v==='Set'?`<b>${fmtMoney(l.payment_plan.reduce((a,x)=>a+Number(x.usd||0),0))}</b><span class="days">${l.payment_plan.length} payment${l.payment_plan.length===1?'':'s'}</span>`:v==='Not set'?'<span class="planover">Not set</span>':'<span class="quiet">—</span>';});
   /* the System group: what was keyed in for the customer */
   const sysCols=[['System type',l=>esc(l.system_type||'')],
     ['Panel',l=>esc([l.panel_pcs!=null?l.panel_pcs+' pcs':'',l.panel_brand||'',l.panel_watt?l.panel_watt+'W':''].filter(Boolean).join(' '))],

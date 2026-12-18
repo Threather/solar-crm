@@ -1629,3 +1629,6 @@ table.qlog .hf-btn{gap:3px}
 .planadd{margin-top:8px;font-size:12px;padding:5px 10px}
 #planrows{max-height:52vh;overflow-y:auto}
 .planover{color:var(--danger,#b3261e);font-size:12.5px;font-weight:600;margin:6px 0}
+.payone.paymiss{cursor:pointer}
+.payone.paymiss .n{color:var(--danger,#b3261e)}
+.payone.paymiss:hover .l{text-decoration:underline}
