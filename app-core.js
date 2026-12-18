@@ -70,7 +70,7 @@ const monthName=m=>{const[y,mo]=m.split('-');return new Date(y,mo-1,1).toLocaleD
 const CHANNELS = {
   /* her drawing (10 Dec 2026): Facebook opens to Message and Telegram;
      Non-Staff opens to Agent and One-Time Referral */
-  'Digital_Marketing': ['Facebook - Messenger','Facebook - Telegram','Tik Tok','Instagram','Call'],
+  'Digital_Marketing': ['Facebook - Messenger','Facebook - Telegram','Tik Tok','Instagram','Call','Website - Call','Website - Telegram'],  /* Website: client, 18 Dec 2026 */
   'Third_Party':       ['Staff','Agent','One-Time Referral','Customer to Customer'],  /* Customer to Customer: client, 17 Dec 2026 */
   'Direct_Sales':      [],   /* filled from the active sales staff at render time */
   'Offline_Marketing': ['Ground Activation']

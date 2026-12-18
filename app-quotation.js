@@ -1195,22 +1195,18 @@ function quoteHtml(q,l,c){
     <div class="co"><span class="qbrand"><b>${QT.company}</b><br></span>${QT.addr1}<br>${QT.addr2}<br>${QT.tel}</div>
   </div>
   <h1 style="font-size:14px">${QT.terms}</h1>
-  <!-- page two has no picture column on their sheet: number, description,
-       warranty -->
+  <!-- page two: number and description; the warranty column and the parts
+       replacement lines came off (client, 18 Dec 2026) -->
   <table class="items">
-    <colgroup><col style="width:14%"><col style="width:62%"><col style="width:24%"></colgroup>
-    <thead><tr><th>${QT.no}</th><th>${QT.desc}</th><th>${QT.warranty}</th></tr></thead>
+    <colgroup><col style="width:14%"><col style="width:86%"></colgroup>
+    <thead><tr><th>${QT.no}</th><th>${QT.desc}</th></tr></thead>
     <tbody>
       <tr><td class="n">${QT.n1}</td><td><span class="sec">${QT.t1}</span>
         <div class="ind">* ${QT.t1a}</div>
-        <div class="ind2 it">${QT.t1b}</div><div class="ind2 it">${QT.t1c}</div><div class="ind2 it">${QT.t1d}</div>
-        <div class="ind">* ${QT.t1e}</div>
-        <div class="ind2 it">${QT.t1f}</div></td>
-        <td class="q" style="vertical-align:middle">${QT.t1w}</td></tr>
+        <div class="ind2 it">${QT.t1b}</div><div class="ind2 it">${QT.t1c}</div><div class="ind2 it">${QT.t1d}</div></td></tr>
       <tr><td class="n">${QT.n2}</td><td><span class="sec">${QT.t2}</span>
         <div class="ind it">${QT.t2a}</div><div class="ind it">${QT.t2b}</div>
-        <div class="ind it warn"><span class="lower-h">${QT.t2c.slice(0,QT.t2c.indexOf(':')+1)}</span>${QT.t2c.slice(QT.t2c.indexOf(':')+1)}</div></td>
-        <td class="q"></td></tr>
+        <div class="ind it warn"><span class="lower-h">${QT.t2c.slice(0,QT.t2c.indexOf(':')+1)}</span>${QT.t2c.slice(QT.t2c.indexOf(':')+1)}</div></td></tr>
     </tbody>
   </table>
 
