@@ -6,7 +6,7 @@ async function openLead(id){
     sb.from('quotations').select('*').eq('lead_id',id).order('created_at',{ascending:false}),
     /* returns nothing at all for marketing and the site engineer — the
        database refuses the row, the interface is not what hides it */
-    sb.from('lead_financials').select('final_sale_usd,loan_from,loan_paid_on').eq('lead_id',id).maybeSingle()
+    sb.from('lead_financials').select('final_sale_usd,loan_from,loan_paid_on,payment_plan').eq('lead_id',id).maybeSingle()
   ]);
   if(error||!l){toast('Could not open lead');return;}
   /* a customer's other deals, so neither end of an expansion looks like a
@@ -68,6 +68,7 @@ async function openLead(id){
   const contacted=(acts||[]).filter(a=>['call','note','stage_change'].includes(a.activity_type)).length;
   /* what sales asks first: how old, how stale, what was quoted, what was said */
   LEADQUOTS=quots||[];
+  LEADPLAN=Array.isArray(fin?.payment_plan)?fin.payment_plan:[];PLANLEAD=l;
   const lastQuot=(quots||[])[0];
   /* newest first, by the day the contact happened rather than the day it was typed */
   /* the Remarks box is what was said to the customer; the app's own lines
@@ -116,6 +117,7 @@ async function openLead(id){
         <div class="d-boqbox" ${isService(l)?'style="display:none"':''}><label>BOQ release</label><select id="d-boq" ${canEng?'':'disabled'}>${optList(BOQ_STATUS,l.boq_status)}</select></div>
         <div class="d-boqbox" ${isService(l)?'style="display:none"':''}><label>BOQ date</label><input id="d-boqdate" type="date" value="${l.boq_date||''}" ${canEng?'':'disabled'}></div>
         <div><label>Estimated close date</label><input id="d-closedate" type="date" value="${l.expected_close_date||''}" ${canEng?'':'disabled'} title="Optional. When you expect this to be signed — usually set once the quotation has gone out."></div>`:''}
+        ${canMoney&&(LEADPLAN.length||l.stage_code==='agreement_signoff')?`<div style="grid-column:1/-1" id="d-planwrap">${planView(canEng)}</div>`:''}
         ${l.stage_code===LOST?`<!-- Remark is sales' own words; Revised remark is admin's standard wording
              of it, which the dashboards count (Kevin, 29 Sep 2026) -->
         <div style="grid-column:1/-1"><label>Remark</label><input id="d-lostnote" value="${esc(l.lost_note||'')}" placeholder="Why the customer did not go ahead" ${canSales?'':'disabled'}></div>
@@ -455,12 +457,32 @@ async function saveLead(id,oldStage,oldAssign,oldEng,keepOpen){
      counts and a status already Done still has to have one. */
   const boqNow=$('d-boq')&&!$('d-boq').disabled?$('d-boq').value:null;
   const boqDateNow=$('d-boqdate')&&!$('d-boqdate').disabled?$('d-boqdate').value.trim():null;
-  if(boqNow==='Done'&&boqDateNow===''){toast('Set the BOQ date when BOQ release is Done');return;}
+  /* Close Won asks for BOQ release and its date, and will not save without
+     them (client, 18 Dec 2026). Service only has no BOQ, and a role that
+     cannot edit BOQ is not asked. */
+  const boqBox=$('d-boq')&&!$('d-boq').disabled&&$('d-boq').closest('.d-boqbox').style.display!=='none';
+  if(newStage===WON&&oldStage!==WON&&boqBox&&(!boqNow||!boqDateNow)){
+    const r=await boqAsk(boqNow,boqDateNow);if(!r)return;
+    $('d-boq').value=r.s;$('d-boqdate').value=r.d;upd.boq_status=r.s;upd.boq_date=r.d;
+  }
+  /* Negotiation asks for the payment plan - up to three payments, each a
+     date and an amount - and will not save without it (client, 18 Dec 2026) */
+  let planNew=null;
+  if(newStage==='agreement_signoff'&&oldStage!=='agreement_signoff'&&!planOk(LEADPLAN)){
+    planNew=await planAsk(LEADPLAN);if(!planNew)return;
+  }
+  if(boqNow==='Done'&&boqDateNow===''&&upd.boq_date===undefined){toast('Set the BOQ date when BOQ release is Done');return;}
   if(!Object.keys(upd).length&&sale===undefined&&!($('d-note')&&$('d-note').value.trim())){setLock(true);return;}
 
   if(Object.keys(upd).length){
     const {error}=await sb.from('leads').update(upd).eq('id',id);
     if(error){toast('Save failed. '+why(error));console.error(error);return;}
+  }
+  if(planNew){
+    const {error}=await sb.from('lead_financials')
+      .upsert({lead_id:id,payment_plan:planNew,updated_by:ME.id,updated_at:new Date().toISOString()},{onConflict:'lead_id'});
+    if(error){toast('Saved, but the payment plan did not. '+why(error));console.error(error);return;}
+    LEADPLAN=planNew;
   }
   if(sale!==undefined){
     const {error}=await sb.from('lead_financials')
@@ -809,4 +831,102 @@ function dDescPick(){
   const v=$('d-descsel').value, box=$('d-desc');
   if(v==='__other'){box.style.display='';if(LEAD_DESCS.includes(box.value)||!box.value)box.value='';box.focus();}
   else{box.style.display='none';box.value=v;}
+}
+
+
+/* ---------------- Payment plan (client, 18 Dec 2026) ----------------
+   At Negotiation sales says when the customer will pay and how much: up to
+   three payments, each a date and an amount. A % button fills the amount from
+   the quotation in use (or the latest); any amount can be typed instead.
+   Kept on lead_financials, which marketing and the site engineer cannot read.
+   Leads > Active adds these up per month for leads still on Negotiation. */
+let LEADPLAN=[], PLANLEAD=null;
+const PLAN_PCTS=[10,20,30,40,50];
+const planOk=p=>Array.isArray(p)&&p.length>0&&p.every(x=>x.on&&Number(x.usd)>0);
+function planBase(){
+  const l=PLANLEAD||{};const qs=LEADQUOTS||[];
+  const q=qs.find(x=>x.id===l.chosen_quotation_id)||qs[0];
+  return q?Number(q.price_usd||0):0;
+}
+function planView(canEdit){
+  const p=LEADPLAN||[];
+  const total=p.reduce((a,x)=>a+Number(x.usd||0),0);
+  return `<label>Payment plan</label><div class="planview">${p.length?p.map((x,i)=>`<div><span>Payment ${i+1}</span><b>${fmtMoney(x.usd)}</b><span class="days">${esc(fmtDate(x.on))}</span></div>`).join('')
+    +`<div class="plantot"><span>Total</span><b>${fmtMoney(total)}</b></div>`:'<span class="quiet">Not set yet</span>'}
+    ${canEdit?`<button type="button" class="btn-line" onclick="planEdit()">${p.length?'Edit':'Set payment plan'}</button>`:''}</div>`;
+}
+async function planEdit(){
+  const p=await planAsk(LEADPLAN);if(!p)return;
+  const id=PLANLEAD&&PLANLEAD.id;if(!id)return;
+  const {error}=await sb.from('lead_financials')
+    .upsert({lead_id:id,payment_plan:p,updated_by:ME.id,updated_at:new Date().toISOString()},{onConflict:'lead_id'});
+  if(error){toast('Payment plan not saved. '+why(error));return;}
+  LEADPLAN=p;const w=$('d-planwrap');if(w)w.innerHTML=planView(true);
+  await logActivity(id,'edit',null,null,'Payment plan: '+p.map((x,i)=>'Payment '+(i+1)+' '+fmtMoney(x.usd)+' on '+fmtDate(x.on)).join(', '));
+  toast('Payment plan saved');
+}
+/* the pop-up: resolves with the plan, or null when closed */
+function planAsk(cur){
+  return new Promise(done=>{
+    const base=planBase();
+    const row=(i,x)=>`<div class="planrow" data-i="${i}">
+      <div class="planlab">Payment ${i+1}${i?' <span class="quiet">(optional)</span>':''}</div>
+      <input type="date" class="plan-on" value="${esc(x&&x.on||'')}">
+      <div class="planpct">${PLAN_PCTS.map(p=>`<button type="button" ${base?'':'disabled'} onclick="planPct(this,${p})">${p}%</button>`).join('')}</div>
+      ${numBox('plan-usd-'+i,x&&x.usd!=null?x.usd:'',{attrs:'class="plan-usd" placeholder="Amount (USD)"'})}
+    </div>`;
+    const box=document.createElement('div');
+    box.className='planback';box.id='planback';
+    box.innerHTML=`<div class="planbox" role="dialog" aria-label="Payment plan">
+      <h3>Payment plan</h3>
+      <div class="sub">${base?'Quotation '+fmtMoney(base)+' · % fills the amount':'No quotation yet · type the amounts'}</div>
+      ${[0,1,2].map(i=>row(i,(cur||[])[i])).join('')}
+      <div class="plansum" id="plansum"></div>
+      <div class="planfoot"><button type="button" class="btn-line" id="plan-x">Cancel</button><button type="button" id="plan-ok">Save plan</button></div></div>`;
+    document.body.appendChild(box);
+    const sum=()=>{const t=[...box.querySelectorAll('.plan-usd')].reduce((a,e)=>a+Number(normNum(e.value)||0),0);
+      $('plansum').innerHTML=t?`Total <b>${fmtMoney(t)}</b>${base?` · ${Math.round(t/base*100)}% of the quotation`:''}`:'';};
+    box.addEventListener('input',sum);sum();
+    const close=v=>{box.remove();done(v);};
+    $('plan-x').onclick=()=>close(null);
+    $('plan-ok').onclick=()=>{
+      const out=[];
+      for(const r of box.querySelectorAll('.planrow')){
+        const on=r.querySelector('.plan-on').value, usdIn=r.querySelector('.plan-usd'), usd=Number(normNum(usdIn.value)||0);
+        if(!on&&!usd)continue;
+        if(!on){r.querySelector('.plan-on').focus();toast('Pick the date for Payment '+(+r.dataset.i+1));return;}
+        if(!(usd>0)){usdIn.focus();toast('Enter the amount for Payment '+(+r.dataset.i+1));return;}
+        out.push({on,usd:Math.round(usd*100)/100});
+      }
+      if(!out.length){box.querySelector('.plan-on').focus();toast('Enter at least Payment 1');return;}
+      close(out);
+    };
+    box.querySelector('.plan-on').focus();
+  });
+}
+function planPct(btn,p){
+  const r=btn.closest('.planrow');const e=r.querySelector('.plan-usd');
+  e.value=String(Math.round(planBase()*p/100*100)/100);
+  r.querySelectorAll('.planpct button').forEach(b=>b.classList.toggle('on',b===btn));
+  e.dispatchEvent(new Event('input',{bubbles:true}));
+}
+/* Close Won: BOQ release and its date, both required */
+function boqAsk(s,d){
+  return new Promise(done=>{
+    const box=document.createElement('div');
+    box.className='planback';
+    box.innerHTML=`<div class="planbox" role="dialog" aria-label="BOQ">
+      <h3>BOQ for this deal</h3>
+      <div class="grid2"><div><label>BOQ release</label><select id="boqa-s">${optList(BOQ_STATUS,s||'')}</select></div>
+      <div><label>BOQ date</label><input id="boqa-d" type="date" value="${esc(d||'')}"></div></div>
+      <div class="planfoot"><button type="button" class="btn-line" id="boqa-x">Cancel</button><button type="button" id="boqa-ok">Save</button></div></div>`;
+    document.body.appendChild(box);
+    const close=v=>{box.remove();done(v);};
+    $('boqa-x').onclick=()=>close(null);
+    $('boqa-ok').onclick=()=>{const v=$('boqa-s').value,dt=$('boqa-d').value;
+      if(!v){$('boqa-s').focus();toast('Pick the BOQ release');return;}
+      if(!dt){$('boqa-d').focus();toast('Pick the BOQ date');return;}
+      close({s:v,d:dt});};
+    $('boqa-s').focus();
+  });
 }

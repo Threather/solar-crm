@@ -15,7 +15,7 @@ async function renderLeads(scope){
   /* each orders on something unique, so a table past a thousand rows pages
      without repeating any */
   const B={
-    fins:()=>sb.from('lead_financials').select('lead_id,final_sale_usd').order('lead_id'),
+    fins:()=>sb.from('lead_financials').select('lead_id,final_sale_usd,payment_plan').order('lead_id'),
     rem:()=>sb.from('lead_activities').select('lead_id,note,note_date,created_at,actor_id')
       .not('note','is',null).order('created_at',{ascending:false}).order('id'),
     qs:()=>sb.from('quotations').select('id,lead_id,price_usd,created_at,released_date,provided_by,system_type,panel_pcs,panel_brand,panel_watt,inverter_pcs,inverter_kw,inverter_brand,battery_pcs,battery_kwh,battery_kwh_each,battery_brand')
@@ -47,7 +47,8 @@ async function renderLeads(scope){
   ]):[[],[],[]];
   if(canSeeMoney()&&LEADS.length){
     const byId=Object.fromEntries(fins.map(f=>[f.lead_id,f.final_sale_usd]));
-    LEADS.forEach(l=>{l.final_sale_usd=byId[l.id]??null;});
+    const planById=Object.fromEntries(fins.map(f=>[f.lead_id,f.payment_plan]));
+    LEADS.forEach(l=>{l.final_sale_usd=byId[l.id]??null;l.payment_plan=planById[l.id]||null;});
   }
   /* the newest remark per lead, so sales can read the list without opening rows */
   if(LEADS.length){
@@ -146,12 +147,18 @@ function activeStats(){
       ${canSeeMoney()?'<div class="stat" id="qvbox"></div>':''}
     </div>${canSeeMoney()?'<div class="paystage" id="paybox"></div>':''}`;
 }
-/* the customer pays in three stages - 40%, 50%, 10% of the quotation - so the
-   quoted value is split the same way, one stage at a time (Kevin, 15 Dec 2026) */
-const PAY_STAGES=[40,50,10];
-let PAYBASE=0;
+/* expected payments by month (client, 18 Dec 2026): the payment plans of
+   leads still on Negotiation that the filters leave, one box per month from
+   this month on. Replaces the 40/50/10 stage card. */
+let PLANROWS=[];
 function payFill(){const b=$('paybox');if(!b)return;
-  b.innerHTML=PAY_STAGES.map((p,i)=>`<div class="payone"><span class="n">${fmtMoney(Math.round(PAYBASE*p/100))}</span><span class="l">Stage ${i+1} · ${p}%</span></div>`).join('');}
+  const from=localDay(new Date()).slice(0,7);const by={};
+  PLANROWS.filter(l=>l.stage_code==='agreement_signoff'&&!l.won_wait&&Array.isArray(l.payment_plan)).forEach(l=>
+    l.payment_plan.forEach(x=>{const m=String(x.on||'').slice(0,7);if(!m||m<from)return;
+      const o=by[m]=by[m]||{usd:0,ids:new Set()};o.usd+=Number(x.usd||0);o.ids.add(l.id);}));
+  const ms=Object.keys(by).sort();
+  b.style.display=ms.length?'':'none';
+  b.innerHTML=ms.map(m=>`<div class="payone"><span class="n">${fmtMoney(Math.round(by[m].usd))}</span><span class="l">${esc(monthName(m))} · ${by[m].ids.size} lead${by[m].ids.size===1?'':'s'}</span></div>`).join('');}
 /* Quoted value (client, 1 Dec 2026): the latest quotation of every lead the
    filters leave, so ticking a sale engineer gives that person's figure.
    Redrawn with the table, which is what every filter redraws. */
@@ -159,7 +166,7 @@ function qvFill(rows){
   const b=$('qvbox');if(!b)return;
   const q=rows.filter(l=>l.last_quot);
   const v=q.reduce((a,l)=>a+Number(l.last_quot.price_usd||0),0);
-  PAYBASE=v;payFill();
+  PLANROWS=rows;payFill();
   b.innerHTML=`<div class="n">${fmtMoney(v)}</div><div class="l">Quoted value (USD)</div><span class="days">${q.length} of ${rows.length} lead${rows.length===1?'':'s'} quoted</span>`;
 }
 function wonStats(rows){

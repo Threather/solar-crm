@@ -195,8 +195,9 @@ const humanNotes=list=>(list||[]).filter(a=>a&&a.note&&!isAutoNote(a.note));
    have since been deactivated, so the select says what the record says. */
 /* Lists > Sales team switches a person off the team (9 Dec 2026): they leave
    this list and Automatic, and keep what they already hold */
+/* Han is on the hand-assign list too (client, 18 Dec 2026); the round-robin still skips him */
 const assignable=holderId=>STAFF.filter(s=>
-  ((s.role==='sales'||s.role==='manager')&&s.is_active&&!s.sales_off)||(holderId&&s.id===holderId));
+  ((s.role==='sales'||s.role==='manager')&&s.is_active&&!s.sales_off)||(s.email==='han@solarcrm.local'&&s.is_active)||(holderId&&s.id===holderId));
 const assignLabel=s=>s.full_name+(s.role==='manager'?' (manager)':'');
 const opt=(v,cur)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(v)}</option>`;
 /* a value admin has since hidden is still on older leads, so it is put back
@@ -581,7 +582,7 @@ async function boot(){
     sb.from('lead_stages').select('*').eq('is_active',true).order('sort_order'),
     /* joined_date rides along because the sales summary prints it. Without it
        that column could only ever show a dash, whatever was set on Users. */
-    sb.from('profiles').select('id,full_name,staff_id,role,is_active,joined_date,sales_off').order('full_name')
+    sb.from('profiles').select('id,full_name,email,staff_id,role,is_active,joined_date,sales_off').order('full_name')
   ]);
   STAGES=stg.data||[];STAFF=stf.data||[];
   await loadVocab();
