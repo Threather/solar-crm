@@ -69,6 +69,7 @@ async function openLead(id){
   /* what sales asks first: how old, how stale, what was quoted, what was said */
   LEADQUOTS=quots||[];
   LEADPLAN=Array.isArray(fin?.payment_plan)?fin.payment_plan:[];PLANLEAD=l;
+  if(LEADPLAN.length)setTimeout(()=>planLoadBase().then(()=>{const w=$('d-planwrap');if(w&&PLANLEAD===l)w.innerHTML=planView(!!w.querySelector('button'));}),0);
   const lastQuot=(quots||[])[0];
   /* newest first, by the day the contact happened rather than the day it was typed */
   /* the Remarks box is what was said to the customer; the app's own lines
@@ -840,20 +841,31 @@ function dDescPick(){
    the quotation in use (or the latest); any amount can be typed instead.
    Kept on lead_financials, which marketing and the site engineer cannot read.
    Leads > Active adds these up per month for leads still on Negotiation. */
-let LEADPLAN=[], PLANLEAD=null;
+let LEADPLAN=[], PLANLEAD=null, PLANDOCTOT={};
 const PLAN_PCTS=[10,20,30,40,50];
 const planOk=p=>Array.isArray(p)&&p.length>0&&p.every(x=>x.on&&Number(x.usd)>0);
+/* the quotation's own payable total - after discount, as the saved sheet
+   shows it - or its price when the sheet was never saved (client, 18 Dec 2026) */
+function planQuot(){const l=PLANLEAD||{};const qs=LEADQUOTS||[];return qs.find(x=>x.id===l.chosen_quotation_id)||qs[0]||null;}
 function planBase(){
-  const l=PLANLEAD||{};const qs=LEADQUOTS||[];
-  const q=qs.find(x=>x.id===l.chosen_quotation_id)||qs[0];
-  return q?Number(q.price_usd||0):0;
+  const q=planQuot();if(!q)return 0;
+  const t=PLANDOCTOT[q.id];return t>0?t:Number(q.price_usd||0);
+}
+async function planLoadBase(){
+  const q=planQuot();if(!q||PLANDOCTOT[q.id]!==undefined)return;
+  const {data}=await sb.from('quotation_docs').select('total_usd,lang,updated_at').eq('quotation_id',q.id).eq('label','A').order('updated_at',{ascending:false}).limit(1);
+  PLANDOCTOT[q.id]=data&&data[0]&&Number(data[0].total_usd)>0?Number(data[0].total_usd):0;
+}
+/* more than the quotation's total is allowed, but always said, in red */
+function planOverLine(total,base){
+  return base&&total>base+0.005?`<div class="planover">Total ${fmtMoney(total)} is ${fmtMoney(total-base)} over the quotation (${fmtMoney(base)})</div>`:'';
 }
 function planView(canEdit){
   const p=LEADPLAN||[];
   const total=p.reduce((a,x)=>a+Number(x.usd||0),0);
   return `<label>Payment plan</label><div class="planview">${p.length?p.map((x,i)=>`<div><span>Payment ${i+1}</span><b>${fmtMoney(x.usd)}</b><span class="days">${esc(fmtDate(x.on))}</span></div>`).join('')
     +`<div class="plantot"><span>Total</span><b>${fmtMoney(total)}</b></div>`:'<span class="quiet">Not set yet</span>'}
-    ${canEdit?`<button type="button" class="btn-line" onclick="planEdit()">${p.length?'Edit':'Set payment plan'}</button>`:''}</div>`;
+    ${canEdit?`<button type="button" class="btn-line" onclick="planEdit()">${p.length?'Edit':'Set payment plan'}</button>`:''}</div>${planOverLine(total,planBase())}`;
 }
 async function planEdit(){
   const p=await planAsk(LEADPLAN);if(!p)return;
@@ -866,7 +878,8 @@ async function planEdit(){
   toast('Payment plan saved');
 }
 /* the pop-up: resolves with the plan, or null when closed */
-function planAsk(cur){
+async function planAsk(cur){
+  await planLoadBase();
   return new Promise(done=>{
     const base=planBase();
     const row=(i,x)=>`<div class="planrow" data-i="${i}">
@@ -879,14 +892,14 @@ function planAsk(cur){
     box.className='planback';box.id='planback';
     box.innerHTML=`<div class="planbox" role="dialog" aria-label="Payment plan">
       <h3>Payment plan</h3>
-      <div class="sub">${base?'Quotation '+fmtMoney(base)+' · % fills the amount':'No quotation yet · type the amounts'}</div>
+      <div class="sub">${base?'Quotation total '+fmtMoney(base)+' · % fills the amount':'No quotation yet · type the amounts'}</div>
       <div id="planrows">${[...Array(Math.max(3,(cur||[]).length)).keys()].map(i=>row(i,(cur||[])[i])).join('')}</div>
       <button type="button" class="btn-line planadd" id="plan-add">+ Add payment</button>
       <div class="plansum" id="plansum"></div>
       <div class="planfoot"><button type="button" class="btn-line" id="plan-x">Cancel</button><button type="button" id="plan-ok">Save plan</button></div></div>`;
     document.body.appendChild(box);
     const sum=()=>{const t=[...box.querySelectorAll('.plan-usd')].reduce((a,e)=>a+Number(normNum(e.value)||0),0);
-      $('plansum').innerHTML=t?`Total <b>${fmtMoney(t)}</b>${base?` · ${Math.round(t/base*100)}% of the quotation`:''}`:'';};
+      $('plansum').innerHTML=(t?`Total <b>${fmtMoney(t)}</b>${base?` · ${Math.round(t/base*100)}% of the quotation`:''}`:'')+planOverLine(t,base);};
     box.addEventListener('input',sum);sum();
     const close=v=>{box.remove();done(v);};
     $('plan-x').onclick=()=>close(null);
@@ -903,6 +916,8 @@ function planAsk(cur){
         out.push({on,usd:Math.round(usd*100)/100});
       }
       if(!out.length){box.querySelector('.plan-on').focus();toast('Enter at least Payment 1');return;}
+      const tot=out.reduce((a,x)=>a+x.usd,0);
+      if(base&&tot>base+0.005&&!confirm('The payments add up to '+fmtMoney(tot)+', which is '+fmtMoney(tot-base)+' over the quotation ('+fmtMoney(base)+').\n\nSave anyway?'))return;
       close(out);
     };
     box.querySelector('.plan-on').focus();

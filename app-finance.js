@@ -245,7 +245,7 @@ const FIN_DEALCOLS=[
   {h:'Total due',g:'money',c:r=>fmtMoney(finDue(r))},
   {h:'Expected date',g:'exp',cls:'nowrap',f:r=>{const e=finNextExp(r);return e?monthName(e.expected_on.slice(0,7)):'Nothing promised';},
     c:r=>{const e=finNextExp(r);return e?`<b class="${finExpWord(r)==='passed'?'amber':''}">${fmtDate(e.expected_on)}</b>`:finQ;}},
-  {h:'Expected amount',g:'exp',cls:'nowrap',c:r=>finNextExp(r)?`<b>${fmtMoney(finNextAmt(r))}</b>`:finQ},
+  {h:'Expected amount',g:'exp',cls:'nowrap',c:r=>finNextExp(r)?`<b>${fmtMoney(finNextAmt(r))}</b>${finExpAhead(r)>Math.max(0,finDue(r)-finPaid(r))+0.005?'<span class="days planover" title="Expected is more than still owed">over owed</span>':''}`:finQ},
   {h:'Follow-up',g:'follow',cls:'nowrap',f:r=>!r.fin?.follow_up_date?'No date set':finFollowDue(r)?'Due now':'Later',
     c:r=>r.fin?.follow_up_date?`<b class="${finFollowDue(r)?'overdue':''}">${fmtDate(r.fin.follow_up_date)}</b>`:'—'},
   {h:'Remark',g:'rem',cls:'rem',c:r=>(r.fin?.finance_remark?`<span class="clamp" title="${esc(r.fin.finance_remark)}">${esc(r.fin.finance_remark)}</span>`:finQ)+(r.fin?.payment_term?`<span class="days">${esc(r.fin.payment_term)}</span>`:'')}
@@ -400,6 +400,7 @@ function openFinance(id){
          instalment. Admin keys it in; the Management dashboard adds up the
          rows dated this month. -->
     <div class="section sec-fin"><h4>Expected payments (${r.expected.length})</h4>
+      ${finExpOver(r)}
       ${r.expected.length?`<div class="tablewrap"><table class="table-compact"><thead><tr>
         <th style="width:120px">Expected on</th><th style="width:110px">Amount</th><th>Note</th>
         ${ME.role==='admin'?'<th style="width:86px"></th>':''}</tr></thead><tbody>
@@ -551,6 +552,17 @@ async function addPayment(id){
   if(cur)await sb.from('lead_finance')
     .upsert({lead_id:id,follow_up_date:addMonths(cur,1),updated_by:ME.id,updated_at:new Date().toISOString()},{onConflict:'lead_id'});
   toast('Payment added');closeLead();renderFinance();
+}
+/* promised payments still to come against what is still owed: more is
+   allowed, but flagged in red (client, 18 Dec 2026). Still to come = this
+   month's unpaid promises (carried ones included) plus every later month's. */
+function finExpAhead(r){
+  const m=localDay(new Date()).slice(0,7);
+  return finExpLeft(r)+(r.expected||[]).filter(e=>(e.expected_on||'').slice(0,7)>m).reduce((a,e)=>a+Number(e.amount_usd||0),0);
+}
+function finExpOver(r){
+  const owe=Math.max(0,finDue(r)-finPaid(r)),ex=finExpAhead(r);
+  return ex>owe+0.005?`<div class="planover">Expected ${fmtMoney(ex)} is ${fmtMoney(ex-owe)} more than the ${fmtMoney(owe)} still owed</div>`:'';
 }
 async function addExpected(id){
   if(!$('e-date').value){needField('e-date','Pick the date it is expected');return;}
