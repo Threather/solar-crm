@@ -704,6 +704,7 @@ async function addQuot(leadId){
   const n=$('quot-n');if(n)n.textContent=LEADQUOTS.length;
   $('q-price').value='';
   toast('Quotation saved');
+  if(PLANLEAD&&PLANLEAD.id===leadId)planAfterQuote();
 }
 /* Removing an option. A quotation has no soft delete and no undo, hence the
    confirm - and the note on the lead afterwards, because `lead_activities` is
@@ -781,6 +782,7 @@ async function useQuot(quotId,leadId,copyPrice,copyLabel){
   await logActivity(leadId,'edit',null,null,
     'Lead specification and sale value set from the '+fmtMoney(q.price_usd)+(copyLabel?' copy '+copyLabel:' quotation'));
   toast(fe?'Specification set, but the sale value did not save':'This lead now follows that option');
+  if(PLANLEAD&&PLANLEAD.id===leadId){PLANLEAD.chosen_quotation_id=q0.id;planAfterQuote();}
 
   /* Update in place rather than re-opening the lead. A re-render reads the
      database back, and the lock switch is the save — so anything typed and
@@ -858,14 +860,30 @@ async function planLoadBase(){
 }
 /* more than the quotation's total is allowed, but always said, in red */
 function planOverLine(total,base){
-  return base&&total>base+0.005?`<div class="planover">Total ${fmtMoney(total)} is ${fmtMoney(total-base)} over the quotation (${fmtMoney(base)})</div>`:'';
+  if(base&&total>base+0.005)return `<div class="planover">Total ${fmtMoney(total)} is ${fmtMoney(total-base)} over the quotation (${fmtMoney(base)})</div>`;
+  /* under is allowed while typing; once saved it is flagged amber, since a
+     changed quotation is the usual reason (client, 18 Dec 2026) */
+  return '';
+}
+function planUnderLine(total,base){
+  return base&&total&&total<base-0.005?`<div class="planunder">Plan ${fmtMoney(total)} · quotation ${fmtMoney(base)} · ${fmtMoney(base-total)} not planned</div>`:'';
+}
+/* the quotation changed on a lead with a plan: offer to update it now */
+async function planAfterQuote(){
+  if(!(LEADPLAN||[]).length)return;
+  const q=planQuot();if(q)delete PLANDOCTOT[q.id];
+  await planLoadBase();
+  const base=planBase(),tot=LEADPLAN.reduce((a,x)=>a+Number(x.usd||0),0);
+  const w=$('d-planwrap');if(w)w.innerHTML=planView(!!w.querySelector('button'));
+  if(!base||Math.abs(tot-base)<=0.005)return;
+  if(confirm('This lead\'s payment plan is '+fmtMoney(tot)+' but the quotation is now '+fmtMoney(base)+'.\n\nUpdate the payment plan?'))planEdit();
 }
 function planView(canEdit){
   const p=LEADPLAN||[];
   const total=p.reduce((a,x)=>a+Number(x.usd||0),0);
   return `<label>Payment plan</label><div class="planview">${p.length?p.map((x,i)=>`<div><span>Payment ${i+1}</span><b>${fmtMoney(x.usd)}</b><span class="days">${esc(fmtDate(x.on))}</span></div>`).join('')
     +`<div class="plantot"><span>Total</span><b>${fmtMoney(total)}</b></div>`:'<span class="quiet">Not set yet</span>'}
-    ${canEdit?`<button type="button" class="btn-line" onclick="planEdit()">${p.length?'Edit':'Set payment plan'}</button>`:''}</div>${planOverLine(total,planBase())}`;
+    ${canEdit?`<button type="button" class="btn-line" onclick="planEdit()">${p.length?'Edit':'Set payment plan'}</button>`:''}</div>${planOverLine(total,planBase())}${planUnderLine(total,planBase())}`;
 }
 async function planEdit(){
   const p=await planAsk(LEADPLAN);if(!p)return;

@@ -63,6 +63,12 @@ async function renderLeads(scope){
     const qby={};
     qs.forEach(q=>{(qby[q.lead_id]=qby[q.lead_id]||[]).push(q);});
     LEADS.forEach(l=>{l.quots=qby[l.id]||[];l.last_quot=l.quots[0]||null;});
+    /* the payable total after discount on each Negotiation lead's quotation,
+       so a plan can be checked against it (18 Dec 2026) */
+    if(canSeeMoney()){const qids=LEADS.filter(l=>l.stage_code==='agreement_signoff'&&l.payment_plan&&l.quots.length).map(l=>planQ(l).id);
+      if(qids.length){const {data:docs}=await sb.from('quotation_docs').select('quotation_id,total_usd,updated_at').eq('label','A').in('quotation_id',qids).order('updated_at');
+        const tot={};(docs||[]).forEach(d=>{if(Number(d.total_usd)>0)tot[d.quotation_id]=Number(d.total_usd);});
+        LEADS.forEach(l=>{if(l.quots.length){const q=planQ(l);l.plan_base=tot[q.id]||Number(q.price_usd||0);}});}}
     await loadQuotedLog().catch(e=>console.error(e));
   }
   paintLeads();
@@ -151,6 +157,11 @@ function activeStats(){
    leads still on Negotiation that the filters leave, one box per month from
    this month on. Replaces the 40/50/10 stage card. */
 let PLANROWS=[];
+/* the quotation a plan is measured against: the one in use, else the latest */
+const planQ=l=>(l.quots||[]).find(q=>q.id===l.chosen_quotation_id)||(l.quots||[])[0];
+/* a plan that no longer adds up to the quotation total, either way */
+const planDiff=l=>{if(!(l.plan_base>0)||!Array.isArray(l.payment_plan))return false;
+  return Math.abs(l.payment_plan.reduce((a,x)=>a+Number(x.usd||0),0)-l.plan_base)>0.005;};
 function payFill(){const b=$('paybox');if(!b)return;
   const from=localDay(new Date()).slice(0,7);const by={};
   PLANROWS.filter(l=>l.stage_code==='agreement_signoff'&&!l.won_wait&&Array.isArray(l.payment_plan)).forEach(l=>
@@ -288,7 +299,7 @@ const COLSPEC={
   /* client, 8 Dec 2026 */
   desc:l=>l.lead_description||'—',
   /* Negotiation leads with and without a payment plan (client, 18 Dec 2026) */
-  plan:l=>l.stage_code!=='agreement_signoff'||l.won_wait?'Not on Negotiation':(Array.isArray(l.payment_plan)&&l.payment_plan.length?'Set':'Not set'),
+  plan:l=>l.stage_code!=='agreement_signoff'||l.won_wait?'Not on Negotiation':(Array.isArray(l.payment_plan)&&l.payment_plan.length?(planDiff(l)?'Check':'Set'):'Not set'),
   street:l=>l.site_address||'—',
   commune:l=>l.commune||'—',
   district:l=>l.district||'—',
@@ -560,7 +571,7 @@ function leadGroups(rows){
   addAfter('customer',th('Description','desc'),l=>l.lead_description?esc(l.lead_description):'<span class="quiet">—</span>');
   addAfter('channel',th('Deal type','dtype'),l=>esc(COLSPEC.dtype(l)));
   if(canSeeMoney())addAfter('stage',th('Payment plan','plan'),l=>{const v=COLSPEC.plan(l);
-    return v==='Set'?`<b>${fmtMoney(l.payment_plan.reduce((a,x)=>a+Number(x.usd||0),0))}</b><span class="days">${l.payment_plan.length} payment${l.payment_plan.length===1?'':'s'}</span>`:v==='Not set'?'<span class="planover">Not set</span>':'<span class="quiet">—</span>';});
+    return v==='Set'||v==='Check'?`${v==='Check'?'<span class="plancheck" title="Plan total differs from the quotation">Check</span> ':''}<b>${fmtMoney(l.payment_plan.reduce((a,x)=>a+Number(x.usd||0),0))}</b><span class="days">${l.payment_plan.length} payment${l.payment_plan.length===1?'':'s'}</span>`:v==='Not set'?'<span class="planover">Not set</span>':'<span class="quiet">—</span>';});
   /* the System group: what was keyed in for the customer */
   const sysCols=[['System type',l=>esc(l.system_type||'')],
     ['Panel',l=>esc([l.panel_pcs!=null?l.panel_pcs+' pcs':'',l.panel_brand||'',l.panel_watt?l.panel_watt+'W':''].filter(Boolean).join(' '))],
