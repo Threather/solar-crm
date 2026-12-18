@@ -47,7 +47,7 @@ const QT_KM={
   elec:['ប្រអប់រត់ខ្សែភ្លើង, ទុយោការពារខ្សែភ្លើង <b>(ជីប ម៉ុង)</b>','ខ្សែ <b>AC (1x1C-16mm2) ប្រវែង 3.5m</b> ពីទូរឌឺសង់ទ័រ',
     'ខ្សែដី <b>(1x1C-6mm2) 100m</b> សម្រាប់ផ្ទាំងសូឡា និង អាំងវែទ័រ','ខ្សែ <b>DC (ការពារពីកាំរស្មី UV-4mm2) 200m</b>',
     'ទូរភ្លើង AC/DC','ឌីសុងទ័រ <b>AC (Chint)</b> / ឌីសុងទ័រ <b>DC (Suntree)</b>','<b>SPD DC &amp; AC (Chint)</b>','<b>ATS</b>'],
-  elecWty:'ធានារយៈពេល 2ឆ្នាំ', brandOnly:true,
+  elecWty:'ធានារយៈពេល 1ឆ្នាំ', brandOnly:true,  /* 2 -> 1 year: client, 18 Dec 2026 */
   payHead:'*ដំណាក់កាលទូទាត់ប្រាក់៖',
   pay1:'ក. ទូទាត់ ៤០% នៅថ្ងៃដែលអតិថិជនចុះហត្ថលេខាទៅលើសម្រង់តម្លៃ',
   pay2:'ខ. ទូទាត់ ៥០% នៅថ្ងៃដែលសម្ភារៈសូឡាបានដឹកជញ្ជូនទៅដល់ទីតាំងរបស់អតិថិជន',
@@ -125,7 +125,7 @@ const QT_EN={
   elec:['Cable trays and cable supports <b>(Chip Mong)</b>','<b>AC cable (1x1C-16mm2), 3.5 m</b> from the distribution board',
     'Earth cable <b>(1x1C-6mm2), 100 m</b> for panels and inverter','<b>DC cable (UV protected, 4mm2), 200 m</b>','AC/DC distribution box',
     'Breakers <b>AC (Chint)</b> / <b>DC (Suntree)</b>','<b>SPD DC &amp; AC (Chint)</b>','<b>ATS</b>'],
-  elecWty:'', brandOnly:false,
+  elecWty:'Warranty: 1 year', brandOnly:false,  /* client, 18 Dec 2026 */
   payHead:'*Payment terms:',
   pay1:'A. 40% on the day the customer signs this quotation',
   pay2:'B. 50% on the day the solar equipment is delivered to the customer\'s site',
@@ -427,6 +427,8 @@ function quoteSheetHtml(q,leadId,lang){
    the parts-replacement lines; the client had both removed, so they come off
    whenever a saved sheet is opened (the stored copy is left as it was) */
 function qdocP2Trim(doc){
+  /* the electrical set's warranty is 1 year now (client, 18 Dec 2026) */
+  doc.querySelectorAll('.sheet .wty').forEach(e=>{if(/ធានារយៈពេល\s*2\s*ឆ្នាំ/.test(e.textContent))e.textContent='ធានារយៈពេល 1ឆ្នាំ';});
   doc.querySelectorAll('.sheet.p2 table.items').forEach(t=>{
     const h=t.tHead&&t.tHead.rows[0];
     if(h&&h.cells.length===3){
