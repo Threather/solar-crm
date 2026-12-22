@@ -960,10 +960,8 @@ async function planAsk(cur){
     paint();
     const close=planEsc(box,done);
     $('plan-x').onclick=()=>close(null);
-    /* a new payment starts with whatever is still left of the quotation, once
-       every line above it has its amount */
-    $('plan-add').onclick=()=>{const left=rows().every(r=>amt(r)>0)?planCents(base-total()):0;
-      $('planrows').insertAdjacentHTML('beforeend',row(left>0?{usd:left}:null));paint();
+    /* a new payment starts empty; only picking a % fills an amount (Kevin, 22 Dec 2026) */
+    $('plan-add').onclick=()=>{$('planrows').insertAdjacentHTML('beforeend',row(null));paint();
       const r=rows().pop();r.scrollIntoView({block:'nearest'});r.querySelector('.plan-on').focus();};
     const need=(e,m)=>{e.classList.add('plan-need');e.addEventListener('input',()=>e.classList.remove('plan-need'),{once:true});e.focus();toast(m);};
     $('plan-ok').onclick=()=>{
