@@ -477,8 +477,6 @@ async function renderMgmtReport(){
     </div>
     ${!target?`<div class="hint">No collection target set for ${esc(rangeWord)}.</div>`:''}
 
-    <div class="homegrid mgrid opwide">${planChart(planMs)}</div>
-
     <div class="homegrid three mgrid">
       ${leadTarget?colChart(['Raw Lead Target','Raw Lead'],[leadTarget,mktLeads],
         {title:'Raw lead target vs actual',colors:['var(--c-target)','var(--c-raw)'],table:false,compact:true,
@@ -543,11 +541,21 @@ async function renderMgmtReport(){
     </div>
 
     <div class="homegrid three mgrid">
-      ${contactAvg.length
+      <div class="mgstack">${contactAvg.length
         ?colChart(contactAvg.map(r=>r[0].split(' ')[0]),contactAvg.map(r=>r[1]),
           {title:'Avg. daily contact to customer',colors:contactAvg.map(r=>colOf[r[4]]),compact:true,table:false,
            fmt:v=>v.toFixed(2)})
         :emptyChart('Avg. daily contact to customer','No contacts logged','Nothing in the contact log '+per+'.')}
+      <!-- asked for on 16 Sep 2026 and not on their sheet; under the contact chart since 22 Dec, so the board stays three across -->
+      ${repPanel('Close Lost, before or after a quotation',
+        lostInWin.length
+          ?gSplit([['After a quotation',lostAfter.length,'var(--c-lost)','After'],
+                   ['Before any quotation',lostBefore.length,'var(--c-lost-2)','Before'],
+                   ['Unknown',lostUnknown.length,'var(--viz-mute)','Unknown']])
+           +ledger([['After a quotation',lostAfter.length,''],
+                    ['Before any quotation',lostBefore.length,''],
+                    ...(lostUnknown.length?[['Unknown',lostUnknown.length,'imported, quotation not recorded']]:[])])
+          :blank('Nothing lost '+per,'No lead was moved to Close Lost in this window.'))}</div>
       ${handled.length
         ?groupChart(handled.map(r=>r.name.split(' ')[0]),
           [{name:'Handled '+per,color:'var(--c-handled)',values:handled.map(r=>r.handled)},
@@ -575,16 +583,7 @@ async function renderMgmtReport(){
         :emptyChart('# of quotation sent','None released '+per,'This fills in as quotations are released.')}
       ${moneyPie('Total contract value (USD) by each sales',tcvPeople.map(p=>[first(p),tcvBy[p.id]||0,colOf[p.id]]),
         'Nothing won '+per,'This fills in as deals are won.','Deals won '+per)}
-      <!-- asked for on 16 Sep 2026 and not on their sheet; at the foot of the board (Kevin, 2 Oct 2026) -->
-      ${repPanel('Close Lost, before or after a quotation',
-        lostInWin.length
-          ?gSplit([['After a quotation',lostAfter.length,'var(--c-lost)','After'],
-                   ['Before any quotation',lostBefore.length,'var(--c-lost-2)','Before'],
-                   ['Unknown',lostUnknown.length,'var(--viz-mute)','Unknown']])
-           +ledger([['After a quotation',lostAfter.length,''],
-                    ['Before any quotation',lostBefore.length,''],
-                    ...(lostUnknown.length?[['Unknown',lostUnknown.length,'imported, quotation not recorded']]:[])])
-          :blank('Nothing lost '+per,'No lead was moved to Close Lost in this window.'))}
+      ${planChart(planMs)}
     </div>
   `;
 }
@@ -605,43 +604,60 @@ async function planData(){
   return planMonths(leads.map(l=>({...l,payment_plan:plan[l.id]||null})));
 }
 /* drawn inside the page template, after repBar has cleared the Excel registry */
+let PLAN_MS=[];
 function planChart(ms){
+  PLAN_MS=ms||[];
   const title='Expected payments by day, Negotiation leads';
   if(!ms)return repPanel(title,blank('Could not load the payment plans','Refresh to try again.'));
   if(!ms.length)return repPanel(title,blank('No payment plans yet','Sales sets one when a lead moves to Negotiation.'));
   xrows({'Expected payments':ms.flatMap(o=>Object.keys(o.days).map(Number).sort((a,b)=>a-b).flatMap(d=>o.days[d].who.map(([l,usd])=>
     ({Date:o.m+'-'+String(d).padStart(2,'0'),Ref:l.ref_id||'',Customer:l.customer_name||'','Sale engineer':l.assigned_to?staffName(l.assigned_to):'','Amount (USD)':usd}))))});
-  const small=window.innerWidth<700;
-  const W=small?360:1060,PL=small?38:56,PR=small?16:30,PT=22,PH=small?150:190,H=PT+PH+26;
+  XREG.push({title,tables:XPEND.splice(0)});
+  return `<div class="chartcard pccard" onclick="planZoom()" title="Click to enlarge"><h3>${esc(title)}</h3>${planDraw(ms,false)}</div>`;
+}
+function planZoom(){
+  let el=$('zoombox');
+  if(!el){el=document.createElement('div');el.id='zoombox';el.className='zoombox';
+    el.onclick=e=>{if(e.target===el)zoomClose();};document.body.appendChild(el);}
+  ZOOM={z:{kind:'plan',o:{}}};el.style.display='flex';
+  el.innerHTML=`<div class="zoompanel" role="dialog" aria-label="Expected payments by day">
+    <div class="zoomhead"><h3>Expected payments by day, Negotiation leads</h3><button class="btn-line" onclick="zoomClose()">Close</button></div>${planDraw(PLAN_MS,true)}</div>`;
+}
+/* one drawing, two sizes: the board's own card size, and the large one a
+   click opens, as every other chart does (client, 22 Dec 2026) */
+function planDraw(ms,big){
+  const phone=big&&window.innerWidth<700;if(phone)big=false;
+  const W=big?1060:372,PL=big?56:32,PR=big?30:14,PT=big?22:16,PH=big?250:118,H=PT+PH+(big?26:22);
   const lines=ms.slice(0,PLAN_COLS.length);
-  const big=Math.max(1,...lines.flatMap(o=>Object.values(o.days).map(d=>d.usd))),step=axisStep(big),nt=Math.max(2,Math.ceil(big/step)),top=step*nt;
+  const max=Math.max(1,...lines.flatMap(o=>Object.values(o.days).map(d=>d.usd))),step=axisStep(max),nt=Math.max(2,Math.ceil(max/step)),top=step*nt;
   const x=d=>PL+(W-PL-PR)/30*(d-1),y=v=>PT+PH-v/top*PH;
   const k=v=>v>=1000?'$'+(+(v/1000).toFixed(1))+'k':'$'+Math.round(v);
-  let grid='';for(let i=0;i<=nt;i++)grid+=`<line x1="${PL}" x2="${W-PR}" y1="${y(step*i)}" y2="${y(step*i)}" stroke="var(--line)" stroke-width="${i?.6:1}"/><text class="tick" x="${PL-8}" y="${y(step*i)+3.5}" text-anchor="end">${k(step*i)}</text>`;
-  const dayTicks=small?[1,10,20,31]:[1,5,10,15,20,25,31];
-  dayTicks.forEach(d=>{grid+=`<text class="tick" x="${x(d)}" y="${PT+PH+18}" text-anchor="middle">${d}</text>`;});
+  let grid='';for(let i=0;i<=nt;i++)grid+=`<line x1="${PL}" x2="${W-PR}" y1="${y(step*i)}" y2="${y(step*i)}" stroke="var(--line)" stroke-width="${i?.6:1}"/><text class="tick" x="${PL-(big?8:5)}" y="${y(step*i)+3}" text-anchor="end">${k(step*i)}</text>`;
+  [1,5,10,15,20,25,31].forEach(d=>{grid+=`<text class="tick" x="${x(d)}" y="${PT+PH+(big?18:14)}" text-anchor="middle">${d}</text>`;});
   /* the amount beside a dot, biggest first, left out where it would collide */
+  const lw=big?38:27,lh=big?13:10;
   const dots=lines.flatMap((o,i)=>Object.keys(o.days).map(d=>({i,d:+d,v:o.days[d].usd}))).sort((a,b)=>b.v-a.v);
-  const put=[];dots.forEach(p=>{const X=Math.min(Math.max(x(p.d),PL+14),W-16),Y=y(p.v)-9;
-    p.lab=!put.some(q=>Math.abs(q[0]-X)<38&&Math.abs(q[1]-Y)<13)&&(!small||put.length<5);if(p.lab){put.push([X,Y]);p.X=X;p.Y=Y;}});
+  const put=[];dots.forEach(p=>{const X=Math.min(Math.max(x(p.d),PL+14),W-(big?16:12)),Y=y(p.v)-(big?9:6);
+    p.lab=!put.some(q=>Math.abs(q[0]-X)<lw&&Math.abs(q[1]-Y)<lh);if(p.lab){put.push([X,Y]);p.X=X;p.Y=Y;}});
   const g=lines.map((o,i)=>{const last=new Date(+o.m.slice(0,4),+o.m.slice(5,7),0).getDate();
     const pts=[...Array(last).keys()].map(n=>x(n+1).toFixed(1)+','+y((o.days[n+1]||{usd:0}).usd).toFixed(1)).join(' ');
-    return `<g class="pcline" data-m="${o.m}"><polyline points="${pts}" fill="none" stroke="${PLAN_COLS[i]}" stroke-width="${i?2:2.6}" stroke-linejoin="round"/>${
+    return `<g class="pcline" data-m="${o.m}"><polyline points="${pts}" fill="none" stroke="${PLAN_COLS[i]}" stroke-width="${big?2.4:1.8}" stroke-linejoin="round"/>${
       dots.filter(p=>p.i===i).map(p=>{const q=o.days[p.d];
         const tip=p.d+' '+monthName(o.m)+' · '+fmtMoney(q.usd)+'\n'+q.who.map(([l,u])=>(l.customer_name||'?')+'  '+fmtMoney(u)).join('\n');
-        return `<circle cx="${x(p.d)}" cy="${y(p.v)}" r="4" fill="${PLAN_COLS[i]}" stroke="var(--card)" stroke-width="1.5"/>${p.lab?`<text class="seglabel pclab" x="${p.X}" y="${p.Y}" text-anchor="middle" style="fill:${PLAN_COLS[i]};font-size:11px">${k(p.v)}</text>`:''}<circle class="pchit" cx="${x(p.d)}" cy="${y(p.v)}" r="12" fill="transparent" data-tip="${esc(tip)}" onmouseenter="pcTip(this)" onmouseleave="pcTip()" onclick="pcTip(this)"/>`;}).join('')}</g>`;}).reverse().join('');
-  return repPanel(title,`<div class="pcwrap"><svg class="chartsvg pcsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${grid}${g}</svg><div class="pctip" hidden></div></div>
-    <div class="pcboxes">${ms.map((o,i)=>`<button type="button" class="pcbox" data-m="${o.m}" ${i<lines.length?`onclick="pcPick(this)" aria-pressed="false"`:'disabled'}>
-      <span class="pcm">${i<lines.length?`<i style="background:${PLAN_COLS[i]}"></i>`:''}${esc(monthName(o.m))}</span><b>${fmtMoney(Math.round(o.usd))}</b><span class="days">${o.ids.size} lead${o.ids.size===1?'':'s'}</span></button>`).join('')}</div>`);
+        return `<circle cx="${x(p.d)}" cy="${y(p.v)}" r="${big?4:2.6}" fill="${PLAN_COLS[i]}"/>${p.lab?`<text class="seglabel pclab" x="${p.X}" y="${p.Y}" text-anchor="middle" style="fill:${PLAN_COLS[i]};font-size:${big?11:8.5}px">${k(p.v)}</text>`:''}<circle class="pchit" cx="${x(p.d)}" cy="${y(p.v)}" r="${big?12:7}" fill="transparent" data-tip="${esc(tip)}" onmouseenter="pcTip(this)" onmouseleave="pcTip()" onclick="event.stopPropagation();pcTip(this)"/>`;}).join('')}</g>`;}).reverse().join('');
+  return `<div class="pcwrap"><svg class="chartsvg pcsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Expected payments by day">${grid}${g}</svg><div class="pctip" hidden></div></div>
+    <div class="pcboxes">${ms.map((o,i)=>`<button type="button" class="pcbox" data-m="${o.m}" ${i<lines.length?`onclick="event.stopPropagation();pcPick(this)" aria-pressed="false"`:'disabled'}>
+      <span class="pcm">${i<lines.length?`<i style="background:${PLAN_COLS[i]}"></i>`:''}${esc(monthName(o.m))}</span><b>${fmtMoney(Math.round(o.usd))}</b><span class="days">${o.ids.size} lead${o.ids.size===1?'':'s'}</span></button>`).join('')}</div>`;
 }
-function pcTip(el){const t=document.querySelector('.pctip');if(!t)return;if(!el){t.hidden=true;return;}
+function pcTip(el){if(!el){document.querySelectorAll('.pctip').forEach(t=>{t.hidden=true;});return;}
+  const t=el.closest('.pcwrap').querySelector('.pctip');
   t.textContent=el.dataset.tip;t.hidden=false;t.style.left=t.style.top='0';const w=t.parentNode.getBoundingClientRect(),r=el.getBoundingClientRect();
   t.style.left=Math.max(0,Math.min(r.left-w.left+r.width/2-t.offsetWidth/2,w.width-t.offsetWidth))+'px';
   const up=r.top-w.top-t.offsetHeight-4;t.style.top=(up<0?r.bottom-w.top+4:up)+'px';}
 /* a month's box picks its line out; pressing it again shows them all */
-function pcPick(b){const on=b.getAttribute('aria-pressed')!=='true';
-  document.querySelectorAll('.pcbox').forEach(e=>{if(!e.disabled)e.setAttribute('aria-pressed',e===b&&on);});
-  document.querySelectorAll('.pcline').forEach(e=>{e.style.opacity=!on||e.dataset.m===b.dataset.m?'':'.13';e.style.pointerEvents=!on||e.dataset.m===b.dataset.m?'':'none';});}
+function pcPick(b){const on=b.getAttribute('aria-pressed')!=='true',card=b.closest('.pcboxes').parentNode;
+  card.querySelectorAll('.pcbox').forEach(e=>{if(!e.disabled)e.setAttribute('aria-pressed',e===b&&on);});
+  card.querySelectorAll('.pcline').forEach(e=>{e.style.opacity=!on||e.dataset.m===b.dataset.m?'':'.13';e.style.pointerEvents=!on||e.dataset.m===b.dataset.m?'':'none';});}
 
 /* Active leads by the month they came in (client, 8 Dec 2026): under the
    held/active chart, each person's yellow bar split by lead date - a row per
