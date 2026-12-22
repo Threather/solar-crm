@@ -81,11 +81,11 @@ function paintLeads(){
   /* the full width, like the Sales Report (client, 28 Oct 2026) */
   if(!mktOnly())$('main').style.maxWidth='none';
   const rows=scopeLeads();
-  $('main').innerHTML=(mktOnly()?mktStats(rows):LEADSCOPE==='all'?allStats(rows):LEADSCOPE==='active'?activeStats():LEADSCOPE==='won'?wonStats(rows):lostStats(rows))
+  $('main').innerHTML=(mktOnly()?mktStats(rows):LEADSCOPE==='all'?allStats(rows):LEADSCOPE==='repeat'?repeatStats(rows):LEADSCOPE==='active'?activeStats():LEADSCOPE==='won'?wonStats(rows):lostStats(rows))
     +(isBoss()&&LEADSCOPE==='active'?teamPanel():'')+`
     <div class="toolbar">
       ${(ME.role==='site_engineer'||mktOnly())?'':`<div class="scope">
-        ${[['active','Active'],['won','Won'],['lost','Lost'],['all','All']].map(([k,label])=>
+        ${[['active','Active'],['won','Won'],['lost','Lost'],['all','All'],['repeat','Existing customers']].map(([k,label])=>
           `<button class="${LEADSCOPE===k?'on':''}" onclick="setScope('${k}')">${label}</button>`).join('')}
       </div>`}
       <input placeholder="Search name, phone or ref ID…" value="${esc(FILTER.q||'')}" oninput="FILTER.q=this.value;LEADPAGE=0;drawTable()">
@@ -225,6 +225,9 @@ function scopeLeads(){
   if(LEADSCOPE==='won')return LEADS_.filter(l=>l.stage_code===WON);
   if(LEADSCOPE==='lost')return LEADS_.filter(l=>l.stage_code===LOST);
   if(LEADSCOPE==='all')return LEADS_;
+  /* a customer who came back: every deal linked to an earlier one by New deal,
+     whatever its channel or stage (client, 22 Dec 2026) */
+  if(LEADSCOPE==='repeat')return LEADS_.filter(l=>l.parent_lead_id);
   return LEADS_.filter(l=>!STAGES.find(s=>s.stage_code===l.stage_code)?.is_terminal);
 }
 /* Won lists in the order the deals were won, the first win as row 1 and each
@@ -513,6 +516,7 @@ function drawTable(){
     ?blank('No matches','Nothing in this list fits the current search or filters. Clear them to see everything.')
     :LEADSCOPE==='won'?blank('No won deals yet','Deals appear here once a sale engineer marks them Close Won.')
     :LEADSCOPE==='lost'?blank('Nothing lost','Leads marked Close Lost are kept here.')
+    :LEADSCOPE==='repeat'?blank('No existing customers yet','Press New deal on a won customer and the deal appears here.')
     :blank('No active leads','New leads land here as soon as they are created.');return;}
   if(mktOnly())all=mktSort(all);
   const pages=Math.ceil(all.length/PAGE_SIZE);
@@ -523,6 +527,7 @@ function drawTable(){
   if(mktOnly())drawMktTable(rows);
   else if(LEADSCOPE==='won')drawWonTable(rows);
   else if(LEADSCOPE==='lost')drawLostTable(rows);
+  else if(LEADSCOPE==='repeat')drawRepeatTable(rows);
   else drawActiveTable(rows);
   if(!mktOnly())leadGroups(rows);
   $('tablewrap').insertAdjacentHTML('beforeend',pager(all.length,pages));
@@ -538,7 +543,7 @@ function drawTable(){
 /* the Sales Report's own look: its chips, its coloured band, its pins */
 const LEAD_GROUPS=[['contact','Contact','cust'],['source','Source','deal'],['progress','Progress','edc'],
   ['remarks','Remarks','inst'],['system','System','sys'],['addr','Address','addr'],['quots','Quotations','money']];
-const LG_OF={'phone':'contact','description':'contact','deal type':'source','referred by':'source','channel':'source','stage':'progress','qualified':'progress',
+const LG_OF={'first deal':'source','phone':'contact','description':'contact','deal type':'source','referred by':'source','channel':'source','stage':'progress','qualified':'progress',
   'sale engineer':'progress','payment plan':'progress','follow-up':'progress','aging':'progress','quotation':'progress','sale value':'progress',
   'site engineer':'progress','boq':'progress','schedule':'progress','edc':'progress','close won':'progress','type':'progress',
   'lost':'progress','remarks':'remarks','remark':'remarks','revised remark':'remarks'};
@@ -771,6 +776,33 @@ function drawWonTable(rows){
         :!edcApplies(l)||!edcFields(l)?'<span class="mark mark-wait">pending</span>'
         :`<span class="mark ${edcDone(l)===edcFields(l).length?'mark-done':'mark-open'}">${edcDone(l)}/${edcFields(l).length}</span>`}</td>`:''}
       <td>${fmtDate(l.stage_entered_at)}</td></tr>`).join('')+`</tbody></table>`;
+}
+/* Existing customers: the deal, the first deal it follows, and where it is */
+const firstDeal=l=>LEADS.find(x=>x.id===l.parent_lead_id)||null;
+function repeatStats(rows){
+  const won=rows.filter(l=>l.stage_code===WON),lost=rows.filter(l=>l.stage_code===LOST);
+  return `<div class="stats">
+      <div class="stat hero"><div class="n">${rows.length}</div><div class="l">Deals from existing customers</div></div>
+      <div class="stat"><div class="n">${rows.length-won.length-lost.length}</div><div class="l">In progress</div></div>
+      <div class="stat"><div class="n">${won.length}</div><div class="l">Close Won</div></div>
+      <div class="stat"><div class="n">${lost.length}</div><div class="l">Lost</div></div>
+      ${canSeeMoney()?`<div class="stat"><div class="n">${fmtMoney(won.reduce((a,l)=>a+Number(l.final_sale_usd||0),0))}</div><div class="l">Won value (USD)</div></div>`:''}
+    </div>`;
+}
+function drawRepeatTable(rows){
+  $('tablewrap').innerHTML=`<table><thead><tr>
+    <th class="rowno">No</th><th>Ref ID</th>${th('Customer','ctype')}${th('Phone','hasphone')}<th>First deal</th>${th('Channel','chan')}${th('Stage','stage')}${canSeeMoney()?'<th>Sale value</th>':''}${th('Sale engineer','eng')}${th('Follow-up','fu')}
+  </tr></thead><tbody>`+rows.map((l,i)=>{const f=firstDeal(l);
+    return `<tr class="rowlink" onclick="openLead('${l.id}')">
+      <td class="rowno">${ROWNO+i+1}</td><td class="refid">${esc(l.ref_id||'—')}</td>
+      <td class="cust"><b>${esc(l.customer_name)}</b><span class="days">${esc(l.customer_type||'')}</span></td>
+      <td class="phone">${l.phone?phoneCell(l.phone):'<span class="pooltag">NO PHONE</span>'}</td>
+      <td class="nowrap">${f?`<a class="lnk" onclick="event.stopPropagation();openLead('${f.id}')">${esc(f.ref_id||f.customer_name)}</a><span class="days">${f.stage_code===WON?'won '+fmtDate(f.stage_entered_at):esc(stageName(f.stage_code))}</span>`:'<span class="quiet">—</span>'}</td>
+      <td>${chanCell(l)}</td>
+      <td>${stagePill(l.stage_code,l)}</td>
+      ${canSeeMoney()?`<td><b>${l.final_sale_usd!=null?fmtMoney(l.final_sale_usd):'—'}</b></td>`:''}
+      <td>${l.assigned_to?'<span class="nm">'+esc(staffName(l.assigned_to))+'</span>':'<span class="pooltag">NOT YET</span>'}</td>
+      <td>${fmtDate(l.next_follow_up)}</td></tr>`;}).join('')+`</tbody></table>`;
 }
 function drawLostTable(rows){
   /* lost before or after a quotation went out - see quoteStage */
