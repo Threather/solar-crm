@@ -68,7 +68,7 @@ async function openLead(id){
   const contacted=(acts||[]).filter(a=>['call','note','stage_change'].includes(a.activity_type)).length;
   /* what sales asks first: how old, how stale, what was quoted, what was said */
   LEADQUOTS=quots||[];
-  LEADPLAN=Array.isArray(fin?.payment_plan)?fin.payment_plan:[];PLANLEAD=l;
+  LEADPLAN=Array.isArray(fin?.payment_plan)?fin.payment_plan:[];PLANLEAD=l;PLANDOCTOT={};
   if(LEADPLAN.length)setTimeout(()=>planLoadBase().then(()=>{const w=$('d-planwrap');if(w&&PLANLEAD===l)w.innerHTML=planView(!!w.querySelector('button'));}),0);
   const lastQuot=(quots||[])[0];
   /* newest first, by the day the contact happened rather than the day it was typed */
@@ -838,13 +838,13 @@ function dDescPick(){
 
 
 /* ---------------- Payment plan (client, 18 Dec 2026) ----------------
-   At Negotiation sales says when the customer will pay and how much: three
-   payments to start, + Add payment for more, each a date and an amount. A % button fills the amount from
+   At Negotiation sales says when the customer will pay and how much: one
+   line per payment, a date and an amount. The % list fills the amount from
    the quotation in use (or the latest); any amount can be typed instead.
    Kept on lead_financials, which marketing and the site engineer cannot read.
    Leads > Active adds these up per month for leads still on Negotiation. */
 let LEADPLAN=[], PLANLEAD=null, PLANDOCTOT={};
-const PLAN_PCTS=[10,20,30,40,50];
+const PLAN_PCTS=[10,20,30,40,50,60,70,80,90,100];
 const planOk=p=>Array.isArray(p)&&p.length>0&&p.every(x=>x.on&&Number(x.usd)>0);
 /* the quotation's own payable total - after discount, as the saved sheet
    shows it - or its price when the sheet was never saved (client, 18 Dec 2026) */
@@ -895,57 +895,93 @@ async function planEdit(){
   await logActivity(id,'edit',null,null,'Payment plan: '+p.map((x,i)=>'Payment '+(i+1)+' '+fmtMoney(x.usd)+' on '+fmtDate(x.on)).join(', '));
   toast('Payment plan saved');
 }
-/* the pop-up: resolves with the plan, or null when closed */
+/* the pop-up: resolves with the plan, or null when closed. One line per
+   payment - date, %, amount - and the total against the quotation always in
+   view under the rows (council, 22 Dec 2026). The % is never stored: it is
+   read off the amount, so a typed amount shows its own share. */
+/* Escape closes the pop-up on top, not the lead behind it */
+function planEsc(box,done){
+  const key=e=>{if(e.key!=='Escape')return;e.stopPropagation();e.preventDefault();close(null);};
+  const close=v=>{document.removeEventListener('keydown',key,true);box.remove();done(v);};
+  document.addEventListener('keydown',key,true);return close;
+}
+const planCents=v=>Math.round(Number(v||0)*100)/100;
+function planPctOpts(usd,base){
+  const share=base&&usd?usd/base*100:0;
+  const hit=PLAN_PCTS.find(p=>Math.abs(base*p/100-usd)<0.05);
+  return `<option value="">%</option>`+PLAN_PCTS.map(p=>`<option value="${p}" ${share&&p===hit?'selected':''}>${p}%</option>`).join('')
+    +(share&&!hit?`<option value="own" selected>${+share.toFixed(1)}%</option>`:'');
+}
 async function planAsk(cur){
-  await planLoadBase();
+  /* read again every time: the sheet may have been saved with a new total */
+  PLANDOCTOT={};await planLoadBase();
   return new Promise(done=>{
-    const base=planBase();
-    const row=(i,x)=>`<div class="planrow" data-i="${i}">
-      <div class="planlab">Payment ${i+1}${i?' <span class="quiet">(optional)</span>':''}</div>
-      <input type="date" class="plan-on" value="${esc(x&&x.on||'')}">
-      <div class="planpct">${PLAN_PCTS.map(p=>`<button type="button" ${base?'':'disabled'} onclick="planPct(this,${p})">${p}%</button>`).join('')}</div>
-      ${numBox('plan-usd-'+i,x&&x.usd!=null?x.usd:'',{attrs:'class="plan-usd" placeholder="Amount (USD)"'})}
-    </div>`;
+    const base=planBase();let uid=0;
+    const row=x=>{const usd=x&&x.usd?planCents(x.usd):0,k=uid++;return `<div class="planrow">
+      <span class="planlab"></span>
+      <input type="date" class="plan-on" aria-label="Date" value="${esc(x&&x.on||'')}">
+      <select class="plan-pct" aria-label="Percent of the quotation" ${base?'':'disabled'}>${planPctOpts(usd,base)}</select>
+      <input id="plan-usd-${k}" type="text" inputmode="decimal" class="plan-usd" aria-label="Amount in USD" placeholder="0" value="${usd||''}"
+        oninput="if(this.value.includes(','))this.value=this.value.replace(/,/g,'');numIn(this,false)">
+      <button type="button" class="plan-del" aria-label="Remove this payment" title="Remove">×</button>
+    </div>`;};
     const box=document.createElement('div');
     box.className='planback';box.id='planback';
-    box.innerHTML=`<div class="planbox" role="dialog" aria-label="Payment plan">
+    box.innerHTML=`<div class="planbox planform" role="dialog" aria-modal="true" aria-label="Payment plan">
       <h3>Payment plan</h3>
-      <div class="sub">${base?'Quotation total '+fmtMoney(base)+' · % fills the amount':'No quotation yet · type the amounts'}</div>
-      <div id="planrows">${[...Array(Math.max(3,(cur||[]).length)).keys()].map(i=>row(i,(cur||[])[i])).join('')}</div>
+      <div class="sub">${base?'Quotation '+fmtMoney(base):'No quotation yet'}</div>
+      <div id="planrows"><div class="planhead"><span></span><span>Date</span><span>%</span><span>Amount (USD)</span><span></span></div>${((cur||[]).length?cur:[null]).map(row).join('')}</div>
       <button type="button" class="btn-line planadd" id="plan-add">+ Add payment</button>
-      <div class="plansum" id="plansum"></div>
-      <div class="planfoot"><button type="button" class="btn-line" id="plan-x">Cancel</button><button type="button" id="plan-ok">Save plan</button></div></div>`;
+      <div class="plansum" id="plansum" aria-live="polite"></div>
+      <div class="planfoot"><button type="button" class="btn-line" id="plan-x">Cancel</button><button type="button" class="btn-sun" id="plan-ok">Save plan</button></div></div>`;
     document.body.appendChild(box);
-    const sum=()=>{const t=[...box.querySelectorAll('.plan-usd')].reduce((a,e)=>a+Number(normNum(e.value)||0),0);
-      $('plansum').innerHTML=(t?`Total <b>${fmtMoney(t)}</b>${base?` · ${Math.round(t/base*100)}% of the quotation`:''}`:'')+planOverLine(t,base);};
-    box.addEventListener('input',sum);sum();
-    const close=v=>{box.remove();done(v);};
-    $('plan-x').onclick=()=>close(null);
-    /* as many payments as the customer needs (client, 18 Dec 2026) */
-    $('plan-add').onclick=()=>{const n=box.querySelectorAll('.planrow').length;
-      $('planrows').insertAdjacentHTML('beforeend',row(n,null));box.querySelectorAll('.planrow')[n].querySelector('.plan-on').focus();};
-    $('plan-ok').onclick=()=>{
-      const out=[];
-      for(const r of box.querySelectorAll('.planrow')){
-        const on=r.querySelector('.plan-on').value, usdIn=r.querySelector('.plan-usd'), usd=Number(normNum(usdIn.value)||0);
-        if(!on&&!usd)continue;
-        if(!on){r.querySelector('.plan-on').focus();toast('Pick the date for Payment '+(+r.dataset.i+1));return;}
-        if(!(usd>0)){usdIn.focus();toast('Enter the amount for Payment '+(+r.dataset.i+1));return;}
-        out.push({on,usd:Math.round(usd*100)/100});
-      }
-      if(!out.length){box.querySelector('.plan-on').focus();toast('Enter at least Payment 1');return;}
-      const tot=out.reduce((a,x)=>a+x.usd,0);
-      if(base&&tot>base+0.005&&!confirm('The payments add up to '+fmtMoney(tot)+', which is '+fmtMoney(tot-base)+' over the quotation ('+fmtMoney(base)+').\n\nSave anyway?'))return;
-      close(out);
+    const rows=()=>[...box.querySelectorAll('.planrow')];
+    const amt=r=>planCents(normNum(r.querySelector('.plan-usd').value));
+    const total=()=>planCents(rows().reduce((a,r)=>a+amt(r),0));
+    const paint=()=>{
+      const rs=rows();rs.forEach((r,i)=>{r.querySelector('.planlab').textContent='Payment '+(i+1);
+        r.querySelector('.plan-del').style.visibility=rs.length>1?'':'hidden';});
+      const t=total(),d=planCents(base-t);
+      $('plansum').className='plansum'+(!base||!t?'':d<0?' over':d>0?' under':' even');
+      $('plansum').innerHTML=!base?`<span>Total</span><b>${fmtMoney(t)}</b>`
+        :`<span>Total</span><b>${fmtMoney(t)}</b><span>of ${fmtMoney(base)}</span><em>${d<0?fmtMoney(-d)+' over the quotation':d>0?fmtMoney(d)+' left':'Matches the quotation'}</em>`;
     };
-    box.querySelector('.plan-on').focus();
+    const share=r=>{r.querySelector('.plan-pct').innerHTML=planPctOpts(amt(r),base);};
+    box.addEventListener('input',e=>{if(e.target.classList.contains('plan-usd')){share(e.target.closest('.planrow'));paint();}});
+    box.addEventListener('change',e=>{if(!e.target.classList.contains('plan-pct'))return;
+      const r=e.target.closest('.planrow'),p=Number(e.target.value);
+      if(!p){if(e.target.value==='')r.querySelector('.plan-usd').value='';paint();return;}
+      let v=planCents(base*p/100);
+      /* 50% + 50% of an odd total: the last one takes the stray cent */
+      const left=planCents(base-total()+amt(r));if(Math.abs(left-v)<0.05)v=left;
+      r.querySelector('.plan-usd').value=String(v);share(r);paint();});
+    box.addEventListener('click',e=>{if(!e.target.classList.contains('plan-del'))return;
+      e.target.closest('.planrow').remove();paint();});
+    paint();
+    const close=planEsc(box,done);
+    $('plan-x').onclick=()=>close(null);
+    /* a new payment starts with whatever is still left of the quotation, once
+       every line above it has its amount */
+    $('plan-add').onclick=()=>{const left=rows().every(r=>amt(r)>0)?planCents(base-total()):0;
+      $('planrows').insertAdjacentHTML('beforeend',row(left>0?{usd:left}:null));paint();
+      const r=rows().pop();r.scrollIntoView({block:'nearest'});r.querySelector('.plan-on').focus();};
+    const need=(e,m)=>{e.classList.add('plan-need');e.addEventListener('input',()=>e.classList.remove('plan-need'),{once:true});e.focus();toast(m);};
+    $('plan-ok').onclick=()=>{
+      const out=[];let n=0;
+      for(const r of rows()){n++;
+        const on=r.querySelector('.plan-on').value,usd=amt(r);
+        if(!on&&!usd)continue;
+        if(!on){need(r.querySelector('.plan-on'),'Pick the date for Payment '+n);return;}
+        if(!(usd>0)){need(r.querySelector('.plan-usd'),'Enter the amount for Payment '+n);return;}
+        out.push({on,usd});
+      }
+      if(!out.length){need(rows()[0].querySelector('.plan-on'),'Enter at least one payment');return;}
+      const tot=planCents(out.reduce((a,x)=>a+x.usd,0));
+      if(base&&tot>base+0.005&&!confirm('The payments add up to '+fmtMoney(tot)+', which is '+fmtMoney(planCents(tot-base))+' over the quotation ('+fmtMoney(base)+').\n\nSave anyway?'))return;
+      close(out.sort((a,b)=>a.on.localeCompare(b.on)));
+    };
+    rows()[0].querySelector('.plan-on').focus();
   });
-}
-function planPct(btn,p){
-  const r=btn.closest('.planrow');const e=r.querySelector('.plan-usd');
-  e.value=String(Math.round(planBase()*p/100*100)/100);
-  r.querySelectorAll('.planpct button').forEach(b=>b.classList.toggle('on',b===btn));
-  e.dispatchEvent(new Event('input',{bubbles:true}));
 }
 /* Close Won: BOQ release and its date, both required */
 function boqAsk(s,d){
@@ -956,9 +992,9 @@ function boqAsk(s,d){
       <h3>BOQ for this deal</h3>
       <div class="grid2"><div><label>BOQ release</label><select id="boqa-s">${optList(BOQ_STATUS,s||'')}</select></div>
       <div><label>BOQ date</label><input id="boqa-d" type="date" value="${esc(d||'')}"></div></div>
-      <div class="planfoot"><button type="button" class="btn-line" id="boqa-x">Cancel</button><button type="button" id="boqa-ok">Save</button></div></div>`;
+      <div class="planfoot"><button type="button" class="btn-line" id="boqa-x">Cancel</button><button type="button" class="btn-sun" id="boqa-ok">Save</button></div></div>`;
     document.body.appendChild(box);
-    const close=v=>{box.remove();done(v);};
+    const close=planEsc(box,done);
     $('boqa-x').onclick=()=>close(null);
     $('boqa-ok').onclick=()=>{const v=$('boqa-s').value,dt=$('boqa-d').value;
       if(!v){$('boqa-s').focus();toast('Pick the BOQ release');return;}

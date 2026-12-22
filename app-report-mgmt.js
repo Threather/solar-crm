@@ -200,9 +200,14 @@ async function mgmtCompute(P,R,PW){
   const collPeople=people;
 
   /* quotations sent, counted per person on who released them */
+  /* a quotation an admin made is a revision for the sales team, so it counts
+     for whoever holds the lead (client, 22 Dec 2026). The Quotation log still
+     names who made it. */
   const quotByPerson={};
+  const holderOf=Object.fromEntries(rows.map(l=>[l.id,l.assigned_to]));
+  const isAdm=id=>STAFF.some(s=>s.id===id&&s.role==='admin');
   quots.filter(q=>inWin(q.released_date||q.created_at)).forEach(q=>{
-    const k=q.provided_by||'none'; quotByPerson[k]=(quotByPerson[k]||0)+1;});
+    const k=(isAdm(q.provided_by)&&holderOf[q.lead_id])||q.provided_by||'none'; quotByPerson[k]=(quotByPerson[k]||0)+1;});
   const quotPeople=Object.entries(quotByPerson)
     .map(([id,n])=>[id==='none'?'Not recorded':nameOf(id),n]).filter(r=>r[1]>0);
 
@@ -446,6 +451,7 @@ async function renderMgmtReport(){
     return;
   }
   const {bA,byMonth,cash,colOf,collCols,collected,contactAvg,contactedOf,convMonths,dN,dayKey,dayLabel,dayNow,days,dim,disqInWin,expThisSum,expected,feedback,first,flowLabels,fmtDay,got,handled,isNew,lE,lN,leadRow,leadTarget,lostAfter,lostBefore,lostInWin,lostSet,lostUnknown,madeIn,mktDay,mktLeads,moneyPie,monthLong,months,mtdCollected,nameOf,notYet,oneMonth,open,pE,pN,paidIn,pct2,people,per,prevM,prevWord,progSet,qN,qualDay,qualIn,qualLabels,qualSet,qualified,quotRows,range,rangeWord,reasons,remaining,runRate,sheetsOf,split,stageAt,summary,target,tcvBy,tcvPeople,thisM,today,typeOf,typePeople,wE,wN,won,wonSet}=await mgmtCompute(REPPERIOD,repRange(REPPERIOD),repPeriodWord());
+  const planMs=await planData();
   $('main').innerHTML=repBar('Management dashboard')+`
     <div class="mg-head">
       <img src="img/logo.png" alt="Solarworks" onerror="this.remove()">
@@ -470,6 +476,8 @@ async function renderMgmtReport(){
       ${kpi({label:'Run Rate %',value:(target&&runRate!=null)?pct2(runRate/target*100):'—'})}
     </div>
     ${!target?`<div class="hint">No collection target set for ${esc(rangeWord)}.</div>`:''}
+
+    <div class="homegrid mgrid opwide">${planChart(planMs)}</div>
 
     <div class="homegrid three mgrid">
       ${leadTarget?colChart(['Raw Lead Target','Raw Lead'],[leadTarget,mktLeads],
@@ -581,6 +589,59 @@ async function renderMgmtReport(){
   `;
 }
 
+
+/* Expected payments by day (client's drawing, 22 Dec 2026): what customers are
+   expected to pay on each day of the month, a line per month, from the payment
+   plans sales key in at Negotiation. A day with no payment is $0 - joining one
+   payment to the next would draw money nobody promised - and only days with
+   money carry a dot. The box under the chart is the month's total and its
+   legend. It looks ahead from this month, whatever dates the board is on. */
+const PLAN_COLS=['var(--viz-2)','var(--viz-1)','var(--viz-3)','var(--viz-4)'];
+async function planData(){
+  const [leads,fin]=await Promise.all([fetchLeads(),
+    rowsOf(()=>sb.from('lead_financials').select('lead_id,payment_plan').not('payment_plan','is',null).order('lead_id'))]);
+  if(fin.error){console.error('payment plans',fin.error);return null;}
+  const plan=Object.fromEntries((fin.data||[]).map(f=>[f.lead_id,f.payment_plan]));
+  return planMonths(leads.map(l=>({...l,payment_plan:plan[l.id]||null})));
+}
+/* drawn inside the page template, after repBar has cleared the Excel registry */
+function planChart(ms){
+  const title='Expected payments by day, Negotiation leads';
+  if(!ms)return repPanel(title,blank('Could not load the payment plans','Refresh to try again.'));
+  if(!ms.length)return repPanel(title,blank('No payment plans yet','Sales sets one when a lead moves to Negotiation.'));
+  xrows({'Expected payments':ms.flatMap(o=>Object.keys(o.days).map(Number).sort((a,b)=>a-b).flatMap(d=>o.days[d].who.map(([l,usd])=>
+    ({Date:o.m+'-'+String(d).padStart(2,'0'),Ref:l.ref_id||'',Customer:l.customer_name||'','Sale engineer':l.assigned_to?staffName(l.assigned_to):'','Amount (USD)':usd}))))});
+  const small=window.innerWidth<700;
+  const W=small?360:1060,PL=small?38:56,PR=small?16:30,PT=22,PH=small?150:190,H=PT+PH+26;
+  const lines=ms.slice(0,PLAN_COLS.length);
+  const big=Math.max(1,...lines.flatMap(o=>Object.values(o.days).map(d=>d.usd))),step=axisStep(big),nt=Math.max(2,Math.ceil(big/step)),top=step*nt;
+  const x=d=>PL+(W-PL-PR)/30*(d-1),y=v=>PT+PH-v/top*PH;
+  const k=v=>v>=1000?'$'+(+(v/1000).toFixed(1))+'k':'$'+Math.round(v);
+  let grid='';for(let i=0;i<=nt;i++)grid+=`<line x1="${PL}" x2="${W-PR}" y1="${y(step*i)}" y2="${y(step*i)}" stroke="var(--line)" stroke-width="${i?.6:1}"/><text class="tick" x="${PL-8}" y="${y(step*i)+3.5}" text-anchor="end">${k(step*i)}</text>`;
+  const dayTicks=small?[1,10,20,31]:[1,5,10,15,20,25,31];
+  dayTicks.forEach(d=>{grid+=`<text class="tick" x="${x(d)}" y="${PT+PH+18}" text-anchor="middle">${d}</text>`;});
+  /* the amount beside a dot, biggest first, left out where it would collide */
+  const dots=lines.flatMap((o,i)=>Object.keys(o.days).map(d=>({i,d:+d,v:o.days[d].usd}))).sort((a,b)=>b.v-a.v);
+  const put=[];dots.forEach(p=>{const X=Math.min(Math.max(x(p.d),PL+14),W-16),Y=y(p.v)-9;
+    p.lab=!put.some(q=>Math.abs(q[0]-X)<38&&Math.abs(q[1]-Y)<13)&&(!small||put.length<5);if(p.lab){put.push([X,Y]);p.X=X;p.Y=Y;}});
+  const g=lines.map((o,i)=>{const last=new Date(+o.m.slice(0,4),+o.m.slice(5,7),0).getDate();
+    const pts=[...Array(last).keys()].map(n=>x(n+1).toFixed(1)+','+y((o.days[n+1]||{usd:0}).usd).toFixed(1)).join(' ');
+    return `<g class="pcline" data-m="${o.m}"><polyline points="${pts}" fill="none" stroke="${PLAN_COLS[i]}" stroke-width="${i?2:2.6}" stroke-linejoin="round"/>${
+      dots.filter(p=>p.i===i).map(p=>{const q=o.days[p.d];
+        const tip=p.d+' '+monthName(o.m)+' · '+fmtMoney(q.usd)+'\n'+q.who.map(([l,u])=>(l.customer_name||'?')+'  '+fmtMoney(u)).join('\n');
+        return `<circle cx="${x(p.d)}" cy="${y(p.v)}" r="4" fill="${PLAN_COLS[i]}" stroke="var(--card)" stroke-width="1.5"/>${p.lab?`<text class="seglabel pclab" x="${p.X}" y="${p.Y}" text-anchor="middle" style="fill:${PLAN_COLS[i]};font-size:11px">${k(p.v)}</text>`:''}<circle class="pchit" cx="${x(p.d)}" cy="${y(p.v)}" r="12" fill="transparent" data-tip="${esc(tip)}" onmouseenter="pcTip(this)" onmouseleave="pcTip()" onclick="pcTip(this)"/>`;}).join('')}</g>`;}).reverse().join('');
+  return repPanel(title,`<div class="pcwrap"><svg class="chartsvg pcsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${grid}${g}</svg><div class="pctip" hidden></div></div>
+    <div class="pcboxes">${ms.map((o,i)=>`<button type="button" class="pcbox" data-m="${o.m}" ${i<lines.length?`onclick="pcPick(this)" aria-pressed="false"`:'disabled'}>
+      <span class="pcm">${i<lines.length?`<i style="background:${PLAN_COLS[i]}"></i>`:''}${esc(monthName(o.m))}</span><b>${fmtMoney(Math.round(o.usd))}</b><span class="days">${o.ids.size} lead${o.ids.size===1?'':'s'}</span></button>`).join('')}</div>`);
+}
+function pcTip(el){const t=document.querySelector('.pctip');if(!t)return;if(!el){t.hidden=true;return;}
+  t.textContent=el.dataset.tip;t.hidden=false;t.style.left=t.style.top='0';const w=t.parentNode.getBoundingClientRect(),r=el.getBoundingClientRect();
+  t.style.left=Math.max(0,Math.min(r.left-w.left+r.width/2-t.offsetWidth/2,w.width-t.offsetWidth))+'px';
+  const up=r.top-w.top-t.offsetHeight-4;t.style.top=(up<0?r.bottom-w.top+4:up)+'px';}
+/* a month's box picks its line out; pressing it again shows them all */
+function pcPick(b){const on=b.getAttribute('aria-pressed')!=='true';
+  document.querySelectorAll('.pcbox').forEach(e=>{if(!e.disabled)e.setAttribute('aria-pressed',e===b&&on);});
+  document.querySelectorAll('.pcline').forEach(e=>{e.style.opacity=!on||e.dataset.m===b.dataset.m?'':'.13';e.style.pointerEvents=!on||e.dataset.m===b.dataset.m?'':'none';});}
 
 /* Active leads by the month they came in (client, 8 Dec 2026): under the
    held/active chart, each person's yellow bar split by lead date - a row per

@@ -1613,24 +1613,60 @@ table.qlog .hf-btn{gap:3px}
 .planbox{background:var(--card);border-radius:14px;padding:22px 24px;width:min(560px,94vw);box-shadow:0 12px 40px rgba(0,0,0,.18)}
 .planbox h3{margin:0 0 4px;font-family:'Source Serif 4',Georgia,serif;font-size:20px}
 .planbox .sub{font-size:12px;color:var(--ink-soft);margin-bottom:14px}
-.planrow{display:grid;grid-template-columns:92px 150px 1fr 130px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
-.planlab{font-size:13px;font-weight:600}
-.planlab .quiet{font-weight:400;font-size:11px}
-.planpct{display:flex;gap:4px}
-.planpct button{border:1px solid var(--line);background:none;border-radius:6px;padding:4px 6px;font:inherit;font-size:12px;cursor:pointer}
-.planpct button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
-.planpct button:disabled{opacity:.4;cursor:default}
-.plansum{font-size:13px;color:var(--ink-soft);margin-top:10px;min-height:18px}
-.planfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+/* one line per payment; the rows scroll, the total and Save never do */
+.planform{display:flex;flex-direction:column;max-height:92vh;box-sizing:border-box}
+.planrow,.planhead{display:grid;grid-template-columns:78px 152px 92px minmax(0,1fr) 30px;gap:8px;align-items:center}
+.planrow{padding:5px 0}
+.planhead{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-soft);padding:0 0 4px;position:sticky;top:0;background:var(--card);z-index:1}
+.planhead span:nth-child(4){text-align:right;padding-right:11px}
+.planlab{font-size:13px;font-weight:600;white-space:nowrap}
+.planrow .plan-usd{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.planrow .plan-need{border-color:#c98a00;box-shadow:0 0 0 3px rgba(201,138,0,.2)}
+.plan-del{background:none;color:var(--ink-soft);font-size:18px;line-height:1;width:30px;height:34px;padding:0}
+.plan-del:hover{color:var(--ink);background:var(--sunk)}
+.plansum{display:flex;align-items:baseline;gap:7px;font-size:13px;color:var(--ink-soft);margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.plansum b{font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums}
+.plansum em{font-style:normal;font-weight:600;margin-left:auto;text-align:right}
+.plansum.over em{color:var(--danger,#b3261e)} .plansum.under em{color:#9a6200} .plansum.even em{color:var(--viz-good)}
+.planfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+@media(max-width:560px){
+  .planbox{padding:18px 16px}
+  .planhead{display:none}
+  .planrow{grid-template-columns:1fr 1.2fr 34px;padding:10px 0;border-top:1px solid var(--line)}
+  .planrow .planlab{grid-column:1/3;grid-row:1} .planrow .plan-del{grid-column:3;grid-row:1}
+  .planrow .plan-on{grid-column:1/4;grid-row:2} .planrow .plan-pct{grid-column:1;grid-row:3} .planrow .plan-usd{grid-column:2/4;grid-row:3}
+  .planrow input,.planrow select{font-size:16px}
+  .plansum{flex-wrap:wrap} .plansum em{margin-left:0;width:100%;text-align:left}
+  .planfoot button{flex:1}
+}
 .planview{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:baseline;padding:8px 0}
 .planview>div{display:flex;gap:8px;align-items:baseline}
 .planview>div span:first-child{font-size:12px;color:var(--ink-soft)}
 .planview .plantot{padding-left:14px;border-left:1px solid var(--line)}
-.planadd{margin-top:8px;font-size:12px;padding:5px 10px}
-#planrows{max-height:52vh;overflow-y:auto}
+.planadd{align-self:flex-start;margin-top:8px;font-size:12.5px;padding:7px 12px}
+#planrows{overflow-y:auto;min-height:48px;margin:0 -4px;padding:0 4px}
+
+/* Management: expected payments by day (22 Dec 2026) */
+.pcwrap{position:relative}
+.pcsvg{display:block;width:100%;height:auto}
+.pcline{transition:opacity .15s}
+.pchit{cursor:pointer}
+.pclab{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.pctip{position:absolute;z-index:5;pointer-events:none;white-space:pre-line;background:var(--ink);color:#fff;font-size:12px;line-height:1.5;padding:7px 10px;border-radius:7px;max-width:260px}
+.pcboxes{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.pcbox{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:150px;padding:11px 15px;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--ink);text-align:left}
+.pcbox:not(:disabled):hover{border-color:#cfc9ba}
+.pcbox[aria-pressed=true]{border-color:var(--ink)}
+.pcbox:disabled{cursor:default;opacity:1}
+.pcbox .pcm{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--ink-soft)}
+.pcbox .pcm i{width:10px;height:10px;border-radius:3px}
+.pcbox b{font-family:'Source Serif 4',Georgia,serif;font-size:21px;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.pcbox{min-width:0;flex:1 1 40%}}
 .planover{color:var(--danger,#b3261e);font-size:12.5px;font-weight:600;margin:6px 0}
 .payone.paymiss{cursor:pointer}
 .payone.paymiss .n{color:var(--danger,#b3261e)}
 .payone.paymiss:hover .l{text-decoration:underline}
 .planunder{color:#9a6200;font-size:12.5px;font-weight:600;margin:6px 0}
 .plancheck{color:#9a6200;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+/* a message has to be readable over a pop-up */
+.toast,#toast{z-index:1100}

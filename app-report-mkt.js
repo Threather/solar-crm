@@ -207,8 +207,9 @@ async function renderMktReport(){
     'Facebook - Comment':'Messenger','Comment':'Messenger','Facebook - Other':'Messenger','Facebook':'Messenger'};
   const pathOf=l=>{const c=chOf(l),sub=l.lead_sub_channel||'';
     if(c==='Digital_Marketing'&&DM_FB[sub])return [c,'Facebook',DM_FB[sub]];
-    /* Call opens to Call, Website - Call and Website - Telegram (client, 18 Dec 2026) */
-    if(c==='Digital_Marketing'&&['Call','Website - Call','Website - Telegram'].includes(sub))return [c,'Call',sub];
+    /* Website opens to Website - Call and Website - Telegram; Call is a plain
+       row (client, 22 Dec 2026) */
+    if(c==='Digital_Marketing'&&['Website - Call','Website - Telegram'].includes(sub))return [c,'Website',sub];
     if(c==='Third_Party'){
       if(sub==='Staff')return [c,'Staff',l.referrer_name||'(no name)'];
       if(sub==='Agent')return [c,'Non-Staff','Agent',l.agent_name||'(no agent picked)'];
@@ -218,7 +219,7 @@ async function renderMktReport(){
     return [c,sub||'(no sub-channel)'];};
   const dsNames=STAFF.filter(x=>['sales','manager'].includes(x.role)&&x.is_active&&!x.sales_off).map(x=>x.full_name).concat(['Han']);
   const SKEL=[['Digital_Marketing','Facebook','Messenger'],['Digital_Marketing','Facebook','Telegram'],['Digital_Marketing','Tik Tok'],
-    ['Digital_Marketing','Instagram'],['Digital_Marketing','Call','Call'],['Digital_Marketing','Call','Website - Call'],['Digital_Marketing','Call','Website - Telegram'],['Offline_Marketing','Ground Activation'],
+    ['Digital_Marketing','Instagram'],['Digital_Marketing','Call'],['Digital_Marketing','Website','Website - Call'],['Digital_Marketing','Website','Website - Telegram'],['Offline_Marketing','Ground Activation'],
     ...dsNames.map(n=>['Direct_Sales',n]),['Third_Party','Staff'],
     ['Third_Party','Non-Staff','Agent'],['Third_Party','Non-Staff','One-Time Referral'],['Third_Party','Customer to Customer']];
   const root={kids:[],by:{}};

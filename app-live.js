@@ -17,7 +17,7 @@ const LIVE_STAMP=(document.querySelector('script[src*="app-core.js"]')?.getAttri
 function liveBusy(){
   if(typeof AUTH_LOST!=='undefined'&&AUTH_LOST)return true;
   if($('lead-overlay')?.classList.contains('open'))return true;
-  if(document.querySelector('#hf-pop,#colpop,#calpop,#mkpop'))return true;
+  if(document.querySelector('#hf-pop,#colpop,#calpop,#mkpop,.planback'))return true;
   if([...document.querySelectorAll('.zoombox')].some(z=>getComputedStyle(z).display!=='none'))return true;
   const a=document.activeElement;
   return !!(a&&a!==document.body&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));

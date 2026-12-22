@@ -163,14 +163,11 @@ const planQ=l=>(l.quots||[]).find(q=>q.id===l.chosen_quotation_id)||(l.quots||[]
 const planDiff=l=>{if(!(l.plan_base>0)||!Array.isArray(l.payment_plan))return false;
   return Math.abs(l.payment_plan.reduce((a,x)=>a+Number(x.usd||0),0)-l.plan_base)>0.005;};
 function payFill(){const b=$('paybox');if(!b)return;
-  const from=localDay(new Date()).slice(0,7);const by={};
-  PLANROWS.filter(l=>l.stage_code==='agreement_signoff'&&!l.won_wait&&Array.isArray(l.payment_plan)).forEach(l=>
-    l.payment_plan.forEach(x=>{const m=String(x.on||'').slice(0,7);if(!m||m<from)return;
-      const o=by[m]=by[m]||{usd:0,ids:new Set()};o.usd+=Number(x.usd||0);o.ids.add(l.id);}));
-  const ms=Object.keys(by).sort();
+  const ms=planMonths(PLANROWS);
   const miss=PLANROWS.filter(l=>COLSPEC.plan(l)==='Not set').length;
   b.style.display=ms.length||miss?'':'none';
-  b.innerHTML=(miss?`<div class="payone paymiss" onclick="COLF.plan=['Not set'];LEADPAGE=0;paintLeads()" title="Show them"><span class="n">${miss}</span><span class="l">lead${miss===1?'':'s'} · no payment plan</span></div>`:'')+ms.map(m=>`<div class="payone"><span class="n">${fmtMoney(Math.round(by[m].usd))}</span><span class="l">${esc(monthName(m))} · ${by[m].ids.size} lead${by[m].ids.size===1?'':'s'}</span></div>`).join('');}
+  b.innerHTML=(miss?`<div class="payone paymiss" onclick="COLF.plan=['Not set'];LEADPAGE=0;paintLeads()" title="Show them"><span class="n">${miss}</span><span class="l">lead${miss===1?'':'s'} · no payment plan</span></div>`:'')
+    +ms.map(o=>`<div class="payone"><span class="n">${fmtMoney(Math.round(o.usd))}</span><span class="l">${esc(monthName(o.m))} · ${o.ids.size} lead${o.ids.size===1?'':'s'}</span></div>`).join('');}
 /* Quoted value (client, 1 Dec 2026): the latest quotation of every lead the
    filters leave, so ticking a sale engineer gives that person's figure.
    Redrawn with the table, which is what every filter redraws. */

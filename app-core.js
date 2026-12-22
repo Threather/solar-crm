@@ -195,6 +195,18 @@ const humanNotes=list=>(list||[]).filter(a=>a&&a.note&&!isAutoNote(a.note));
    have since been deactivated, so the select says what the record says. */
 /* Lists > Sales team switches a person off the team (9 Dec 2026): they leave
    this list and Automatic, and keep what they already hold */
+/* What the payment plans add up to, month by month and day by day, from this
+   month on: leads still on Negotiation only. The boxes on Leads and the chart
+   on Management both read this, so they cannot disagree (22 Dec 2026). */
+function planMonths(leads){
+  const from=localDay(new Date()).slice(0,7),by={};
+  (leads||[]).filter(l=>l.stage_code==='agreement_signoff'&&!l.won_wait&&Array.isArray(l.payment_plan)).forEach(l=>
+    l.payment_plan.forEach(x=>{const m=String(x.on||'').slice(0,7),d=Number(String(x.on||'').slice(8,10)),usd=Number(x.usd||0);
+      if(!m||m<from||!d)return;
+      const o=by[m]=by[m]||{m,usd:0,ids:new Set(),days:{}};o.usd+=usd;o.ids.add(l.id);
+      const k=o.days[d]=o.days[d]||{usd:0,who:[]};k.usd+=usd;k.who.push([l,usd]);}));
+  return Object.keys(by).sort().map(m=>by[m]);
+}
 /* Han is on the hand-assign list too (client, 18 Dec 2026); the round-robin still skips him */
 const assignable=holderId=>STAFF.filter(s=>
   ((s.role==='sales'||s.role==='manager')&&s.is_active&&!s.sales_off)||(s.email==='han@solarcrm.local'&&s.is_active)||(holderId&&s.id===holderId));
