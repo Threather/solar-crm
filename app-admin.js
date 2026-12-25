@@ -215,7 +215,7 @@ async function exportEverything(){
     [p.note,p.other_fee_usd?('Fee '+p.other_fee_usd+(p.other_fee_note?' '+p.other_fee_note:'')):'',p.count_month?('Counted in '+String(p.count_month).slice(0,7)):''].filter(Boolean).join(' · ')));
   exp.forEach(p=>push(p.expected_on,'Promised payment',p.lead_id,p.created_by,Number(p.amount_usd||0),p.note));
   quots.forEach(q=>push(q.released_date||q.created_at,'Quotation',q.lead_id,q.provided_by,Number(q.price_usd||0),
-    [q.system_type,q.ampere_phase,q.panel_pcs!=null?q.panel_pcs+' pcs '+(q.panel_brand||'')+(q.panel_watt?' '+q.panel_watt+'W':''):'',
+    [qTypeName(q),q.system_type,q.ampere_phase,q.panel_pcs!=null?q.panel_pcs+' pcs '+(q.panel_brand||'')+(q.panel_watt?' '+q.panel_watt+'W':''):'',
      q.inverter_brand?(q.inverter_pcs||1)+' x '+q.inverter_brand+' '+(q.inverter_kw||'')+'kW':'',
      q.battery_brand?q.battery_brand+' '+(q.battery_kwh||'')+'kWh':'',q.note].filter(Boolean).join(' · ')));
   acts.forEach(a=>{const stage=a.activity_type==='stage_change';

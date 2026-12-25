@@ -24,6 +24,14 @@ const finInterest=r=>coInt(r.fin);
 const finVat=r=>Number(r.fin?.vat_usd||0);
 const finWithInterest=r=>finContract(r)+finInterest(r)+finVat(r);
 const finDue=r=>finWithInterest(r)+finFees(r);
+/* what is still owed, less a balance admin closed (25 Dec 2026). Contract,
+   collected and the incentive never read the closed part. */
+const finLeft=r=>finDue(r)-finPaid(r);
+const finClosed=r=>closedNow(r.fin,finLeft(r));
+/* a cent of rounding is not a balance */
+const finZero=b=>Math.abs(b)<=0.005?0:b;
+const finBal=r=>finZero(finLeft(r)-finClosed(r));
+const finClosedDone=r=>finClosed(r)>0&&finBal(r)<=0.005;
 /* a Han loan is its own debt, customer to Han (19 Oct 2026) */
 /* Han personal account = 'Han': typed once - amount, monthly payment, end date;
    everyone is told on the end date (23 Oct 2026). Han company account =
@@ -45,7 +53,7 @@ function finTotal(){
   const t=$('f-total');if(t)t.value=fmtMoney(finTotalNow());
 }
 /* due today or overdue, and only while there is still money outstanding */
-const finFollowDue=r=>!!r.fin?.follow_up_date&&r.fin.follow_up_date<=localDay(new Date())&&finDue(r)-finPaid(r)>0;
+const finFollowDue=r=>!!r.fin?.follow_up_date&&r.fin.follow_up_date<=localDay(new Date())&&finBal(r)>0;
 
 async function renderFinance(){
   /* not on anyone else's nav, so not reachable by typing the route either */
@@ -114,10 +122,10 @@ async function renderFinance(){
   drawFinance();
 }
 /* a deal that owes nothing is finished work, not today's work */
-const finSettled=r=>finDue(r)>0&&finDue(r)-finPaid(r)<=0;
+const finSettled=r=>finDue(r)>0&&finBal(r)<=0.005;
 /* owing means money is owed. A won deal with no sale value owes nothing that can
    be counted, so it is named under the list rather than sitting in it at $0 (28 Sep 2026) */
-const finOwing=r=>finDue(r)-finPaid(r)>0.005;
+const finOwing=r=>finBal(r)>0.005;
 const finNoValue=r=>!(finDue(r)>0);
 const finInScope=r=>FINSCOPE==='paid'?finSettled(r):finOwing(r);
 /* the day a settled deal finished paying: the payment that took the balance
@@ -127,7 +135,7 @@ function finSettledOn(r){
   for(const p of [...(r.payments||[])].filter(x=>x.paid_on).sort((a,b)=>String(a.paid_on).localeCompare(String(b.paid_on)))){
     run+=Number(p.amount_usd||0);
     if(due-run<=0.005)return localDay(p.paid_on);}
-  return null;
+  return finClosedDone(r)&&r.fin.closed_at?localDay(r.fin.closed_at):null;
 }
 /* finance works its list by contract, by account type, by whose customer it is
    and by what is due — so those are the filters, not a second search box */
@@ -178,6 +186,7 @@ function exportPayments(){
    date already passed this month still shows, in amber (8 Oct 2026) */
 /* this month's promises still to come for one deal */
 function finExpLeft(r){
+  if(finClosedDone(r))return 0;
   const d=new Date(),a=localDay(new Date(d.getFullYear(),d.getMonth(),1)),b=localDay(new Date(d.getFullYear(),d.getMonth()+1,0));
   return expStill(r.expected||[],r.payments||[],a,b).by[r.id]||0;
 }
@@ -190,6 +199,7 @@ function finNextAmt(r){
 /* an earlier month's promise still unpaid is carried, so it shows first, with
    its own date in amber (2 Nov 2026) */
 function finNextExp(r){
+  if(finClosedDone(r))return null;
   const m0=localDay(new Date()).slice(0,7)+'-01', ex=r.expected||[];
   if(finExpLeft(r)>0.005){const old=ex.filter(p=>(p.expected_on||'')<m0).sort((a,b)=>b.expected_on.localeCompare(a.expected_on))[0];if(old)return old;}
   return ex.filter(p=>(p.expected_on||'')>=m0)
@@ -198,8 +208,8 @@ function finNextExp(r){
 function finExpWord(r){
   const e=finNextExp(r), t=localDay(new Date()), m=t.slice(0,7);
   const d=new Date();const nm=localDay(new Date(d.getFullYear(),d.getMonth()+1,1)).slice(0,7);
-  if(!e)return finDue(r)-finPaid(r)>0.005?'none':'';
-  if(e.expected_on<t&&finDue(r)-finPaid(r)>0.005&&finNextAmt(r)>0.005)return 'passed';
+  if(!e)return finBal(r)>0.005?'none':'';
+  if(e.expected_on<t&&finBal(r)>0.005&&finNextAmt(r)>0.005)return 'passed';
   return e.expected_on.slice(0,7)===m?'this':e.expected_on.slice(0,7)===nm?'next':'later';
 }
 function filteredFin(){
@@ -214,7 +224,7 @@ function filteredFin(){
   if(FINSCOPE==='paid'&&(FINFILTER.from||FINFILTER.to))rows=rows.filter(r=>{const d=finSettledOn(r);
     return d&&(!FINFILTER.from||d>=FINFILTER.from)&&(!FINFILTER.to||d<=FINFILTER.to);});
   if(FINFILTER.due==='over')rows=rows.filter(r=>finFollowDue(r));
-  if(FINFILTER.due==='none')rows=rows.filter(r=>!r.fin?.follow_up_date&&finDue(r)-finPaid(r)>0);
+  if(FINFILTER.due==='none')rows=rows.filter(r=>!r.fin?.follow_up_date&&finBal(r)>0);
   if(FINFILTER.exp==='this')rows=rows.filter(r=>['this','passed'].includes(finExpWord(r))&&finNextExp(r).expected_on.slice(0,7)===localDay(new Date()).slice(0,7));
   else if(FINFILTER.exp)rows=rows.filter(r=>finExpWord(r)===FINFILTER.exp);
   return finColFiltered(rows,FIN_DEALCOLS);
@@ -240,12 +250,12 @@ const FIN_DEALCOLS=[
   {h:'Phone',g:'contract',cls:'phone',c:r=>r.phone?(/[a-z@]/i.test(r.phone)?`<span class="handle">${esc(r.phone)}</span>`:phoneCell(r.phone)):finQ},
   {h:'Contract',g:'contract',f:r=>r.fin?.contract_status||'Not recorded',c:r=>`${esc(r.fin?.contract_status||'—')}<span class="days nm">${r.fin?.contract_signed_date?fmtDate(r.fin.contract_signed_date):''}</span>`},
   {h:'Sale engineer',g:'contract',f:r=>r.assigned_to?staffName(r.assigned_to):'Not assigned',c:r=>`<span class="nm">${esc(staffName(r.assigned_to))}</span>`},
-  {h:'Balance',g:'money',c:r=>{const b=finDue(r)-finPaid(r);return `<b class="${b>0.005?'overdue':''}">${fmtMoney(b)}</b>`;}},
+  {h:'Balance',g:'money',c:r=>{const b=finBal(r);return `<b class="${b>0.005?'overdue':''}">${fmtMoney(b)}</b>${finClosed(r)?`<span class="days">${fmtMoney(finClosed(r))} closed by admin</span>`:''}`;}},
   {h:'Paid',g:'money',c:r=>`${fmtMoney(finPaid(r))}<span class="days">${r.payments.length} payment${r.payments.length===1?'':'s'}</span>`},
   {h:'Total due',g:'money',c:r=>fmtMoney(finDue(r))},
   {h:'Expected date',g:'exp',cls:'nowrap',f:r=>{const e=finNextExp(r);return e?monthName(e.expected_on.slice(0,7)):'Nothing promised';},
     c:r=>{const e=finNextExp(r);return e?`<b class="${finExpWord(r)==='passed'?'amber':''}">${fmtDate(e.expected_on)}</b>`:finQ;}},
-  {h:'Expected amount',g:'exp',cls:'nowrap',c:r=>finNextExp(r)?`<b>${fmtMoney(finNextAmt(r))}</b>${finExpAhead(r)>Math.max(0,finDue(r)-finPaid(r))+0.005?'<span class="days planover" title="Expected is more than still owed">over owed</span>':''}`:finQ},
+  {h:'Expected amount',g:'exp',cls:'nowrap',c:r=>finNextExp(r)?`<b>${fmtMoney(finNextAmt(r))}</b>${finExpAhead(r)>Math.max(0,finBal(r))+0.005?'<span class="days planover" title="Expected is more than still owed">over owed</span>':''}`:finQ},
   {h:'Follow-up',g:'follow',cls:'nowrap',f:r=>!r.fin?.follow_up_date?'No date set':finFollowDue(r)?'Due now':'Later',
     c:r=>r.fin?.follow_up_date?`<b class="${finFollowDue(r)?'overdue':''}">${fmtDate(r.fin.follow_up_date)}</b>`:'—'},
   {h:'Remark',g:'rem',cls:'rem',c:r=>(r.fin?.finance_remark?`<span class="clamp" title="${esc(r.fin.finance_remark)}">${esc(r.fin.finance_remark)}</span>`:finQ)+(r.fin?.payment_term?`<span class="days">${esc(r.fin.payment_term)}</span>`:'')}
@@ -316,7 +326,7 @@ function drawFinance(){
   /* the figures above count the whole list, so when a filter is on, say what
      is actually on screen rather than letting the two disagree in silence */
   $('finnote').innerHTML=finFiltered()
-    ? `<p class="days" style="margin:0 0 8px">Showing ${rows.length} of ${all.length} deals · ${fmtMoney(rows.reduce((a,r)=>a+(finDue(r)-finPaid(r)),0))} outstanding in this selection</p>`
+    ? `<p class="days" style="margin:0 0 8px">Showing ${rows.length} of ${all.length} deals · ${fmtMoney(rows.reduce((a,r)=>a+finBal(r),0))} outstanding in this selection</p>`
     : '';
   finTable(rows,FIN_DEALCOLS,FIN_DEALGROUPS,r=>r.id,r=>r,empty,nvNote);
 }
@@ -356,6 +366,7 @@ function openFinance(id){
         <div class="f-hanbox" ${f.loan_from?'':'style="display:none"'}><label>Loan amount (USD)</label>${numBox('f-loanamt',f.loan_amount_usd)}</div>
         <div class="f-hanbox" ${f.loan_from?'':'style="display:none"'}><label>Monthly payment (USD)</label>${numBox('f-loanmon',f.loan_monthly_usd)}</div>
         <div class="f-hanbox" ${f.loan_from?'':'style="display:none"'}><label>End date</label><input id="f-loanend" type="date" value="${f.loan_end_date||''}"></div>
+        ${finLoanOff(r)}
         <div style="grid-column:1/-1"><label>Remark</label><textarea id="f-remark" rows="2" placeholder="Anything worth knowing about this contract">${esc(f.finance_remark||'')}</textarea></div>
       </div>
       <div class="modal-actions"><button class="btn-sun" onclick="saveFinance('${r.id}')">Save contract</button></div>
@@ -443,12 +454,76 @@ function openFinance(id){
       <div class="grid3">
         <div><label>Total due</label><input value="${fmtMoney(due)}" disabled></div>
         <div><label>Paid</label><input value="${fmtMoney(paid)}" disabled></div>
-        <div><label>Outstanding</label><input value="${fmtMoney(due-paid)}" disabled></div>
+        <div><label>Outstanding</label><input value="${fmtMoney(finBal(r))}" disabled></div>
       </div>
+      ${finCloseLine(r)}
     </div>
 
     <div class="modal-actions"><button class="btn-line" onclick="closeLead()">Close</button></div>`;
-  $('lead-overlay').classList.add('open');
+  $('lead-overlay').classList.add('open');finWhy(r.id);
+}
+/* Close balance (client, 25 Dec 2026): admin closes what the company will not
+   receive. The database refuses anyone else, and keeps the reason in a table
+   only admin reads. */
+function finCloseLine(r){
+  const admin=ME.role==='admin'&&!ME.viewer,f=r.fin||{};
+  if(finClosed(r)>0)return `<div class="closedline"><div><b>Balance closed by admin</b> · ${fmtMoney(finClosed(r))}${f.closed_at?' · '+esc(fmtDate(f.closed_at)):''}<div class="days" id="fin-why"></div></div>
+    ${admin?`<button class="btn-line" onclick="finReopen('${r.id}')">Undo</button>`:''}</div>`;
+  return admin&&finBal(r)>0.005?`<div class="modal-actions"><button class="btn-line" onclick="finCloseAsk('${r.id}')">Close balance</button></div>`:'';
+}
+async function finWhy(id){
+  if(ME.role!=='admin'||ME.viewer||!$('fin-why'))return;
+  const {data}=await sb.from('balance_close_reasons').select('reason').eq('lead_id',id).maybeSingle();
+  if(data&&$('fin-why')&&FINROW&&FINROW.id===id)$('fin-why').textContent=data.reason;
+}
+function finCloseAsk(id){
+  const r=FINROWS.find(x=>x.id===id);if(!r)return;
+  const amt=Math.round(finLeft(r)*100)/100;
+  const box=document.createElement('div');box.className='planback';
+  box.innerHTML=`<div class="planbox" role="dialog" aria-modal="true" aria-label="Close balance">
+    <h3>Close balance</h3><div class="sub">${esc(r.customer_name)} · ${esc(r.ref_id||'')}</div>
+    <div class="closesum"><span>Will not be received</span><b>${fmtMoney(amt)}</b></div>
+    <label for="cb-why">Reason (optional, only admin sees it)</label><textarea id="cb-why" rows="2"></textarea>
+    <div class="planfoot"><button type="button" class="btn-line" id="cb-x">Cancel</button><button type="button" class="btn-sun" id="cb-ok">Close balance</button></div></div>`;
+  document.body.appendChild(box);
+  const close=planEsc(box,()=>{});
+  $('cb-x').onclick=()=>close(null);
+  $('cb-ok').onclick=async()=>{
+    const why_=$('cb-why').value.trim();$('cb-ok').disabled=true;
+    const {error}=await sb.from('lead_finance').upsert({lead_id:id,closed_usd:amt,updated_by:ME.id,updated_at:new Date().toISOString()},{onConflict:'lead_id'});
+    if(error){$('cb-ok').disabled=false;toast('Could not close it. '+why(error));console.error(error);return;}
+    let re=null;
+    if(why_)re=(await sb.from('balance_close_reasons').upsert({lead_id:id,reason:why_,created_by:ME.id},{onConflict:'lead_id'})).error;
+    else await sb.from('balance_close_reasons').delete().eq('lead_id',id);
+    await logActivity(id,'edit',null,null,'Balance closed by admin: '+fmtMoney(amt));
+    close(null);toast(re?'Balance closed, but the reason did not save':'Balance closed');closeLead();renderFinance();
+  };
+  $('cb-why').focus();
+}
+async function finReopen(id){
+  if(!confirm('Open this balance again?\n\nThe deal goes back to Still owing.'))return;
+  const {error}=await sb.from('lead_finance').update({closed_usd:null,updated_by:ME.id,updated_at:new Date().toISOString()}).eq('lead_id',id);
+  if(error){toast('Could not undo it. '+why(error));return;}
+  await sb.from('balance_close_reasons').delete().eq('lead_id',id);
+  await logActivity(id,'edit',null,null,'Balance opened again');
+  toast('Balance opened again');closeLead();renderFinance();
+}
+/* Han personal account: the customer repays Han, which the system never sees,
+   so admin says when it is done. The database rings the bell (25 Dec 2026). */
+function finLoanOff(r){
+  const f=r.fin||{};if(f.loan_from!=='Han')return '';
+  const admin=ME.role==='admin'&&!ME.viewer;
+  return `<div class="f-hanbox loanoff"><label>Loan with Han</label>${f.loan_off_on
+    ?`<div class="loanline paid">Paid off ${esc(fmtDate(f.loan_off_on))}${admin?` <button type="button" class="btn-mini" onclick="finLoanOffSet('${r.id}',false)">Undo</button>`:''}</div>`
+    :admin?`<button type="button" class="btn-line" onclick="finLoanOffSet('${r.id}',true)">Loan paid off</button>`:'<div class="loanline">Running</div>'}</div>`;
+}
+async function finLoanOffSet(id,on){
+  const r=FINROWS.find(x=>x.id===id);if(!r)return;
+  if(!confirm(on?'Mark the loan of '+(r.customer_name||'this customer')+' as paid off?\n\nEveryone is told now to return the collateral.':'Undo Loan paid off?\n\nThe loan shows as running again.'))return;
+  const {error}=await sb.from('lead_finance').update({loan_off_on:on?localDay(new Date()):null,updated_by:ME.id,updated_at:new Date().toISOString()}).eq('lead_id',id);
+  if(error){toast('Could not save. '+why(error));return;}
+  await logActivity(id,'edit',null,null,on?'Loan marked paid off':'Loan paid off undone');
+  toast(on?'Loan paid off. Everyone has been told.':'Loan is running again');closeLead();renderFinance();
 }
 /* the read-only Contract + interest follows the boxes as they are typed */
 function finIntNow(){const t=$('f-withint');if(!t)return;
@@ -557,11 +632,12 @@ async function addPayment(id){
    allowed, but flagged in red (client, 18 Dec 2026). Still to come = this
    month's unpaid promises (carried ones included) plus every later month's. */
 function finExpAhead(r){
+  if(finClosedDone(r))return 0;
   const m=localDay(new Date()).slice(0,7);
   return finExpLeft(r)+(r.expected||[]).filter(e=>(e.expected_on||'').slice(0,7)>m).reduce((a,e)=>a+Number(e.amount_usd||0),0);
 }
 function finExpOver(r){
-  const owe=Math.max(0,finDue(r)-finPaid(r)),ex=finExpAhead(r);
+  const owe=Math.max(0,finBal(r)),ex=finExpAhead(r);
   return ex>owe+0.005?`<div class="planover">Expected ${fmtMoney(ex)} is ${fmtMoney(ex-owe)} more than the ${fmtMoney(owe)} still owed</div>`:'';
 }
 async function addExpected(id){
@@ -591,7 +667,7 @@ function exportFinance(){
     'Sale value (USD)','Contract total (USD)','Interest (USD)','VAT (USD)','Customer pays (USD)','Contract status','Date signed',
     'Type of account','Payment term','Payment','Loan amount (USD)','Monthly payment (USD)','Loan end date','Remark','Next follow-up',
     'Other fees (USD)','What the fees were for',
-    'Payments','Paid (USD)','Total due (USD)','Outstanding (USD)','Next expected date','Next expected (USD)'],
+    'Payments','Paid (USD)','Total due (USD)','Balance closed (USD)','Outstanding (USD)','Next expected date','Next expected (USD)'],
     filteredFin().map(r=>[r.ref_id,r.customer_name,
       r.stage_entered_at?localDay(r.stage_entered_at).slice(0,7):'',
       localDay(r.created_at),staffName(r.assigned_to),
@@ -602,6 +678,6 @@ function exportFinance(){
       r.fin?.finance_remark,
       r.fin?.follow_up_date,finFees(r)||'',
       (r.payments||[]).map(p=>p.other_fee_note).filter(Boolean).join('; '),
-      r.payments.length,finPaid(r),finDue(r),finDue(r)-finPaid(r),
+      r.payments.length,finPaid(r),finDue(r),finClosed(r)||'',finBal(r),
       finNextExp(r)?.expected_on||'',finNextExp(r)?finNextAmt(r):'']));
 }

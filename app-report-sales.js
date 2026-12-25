@@ -36,12 +36,13 @@ const SALE_STAGES=[
    every customer who moved in the window lands in exactly one column */
 const STAGE_COLS=[...SALE_STAGES,['disq','Disqualified']];
 
-/* the value of an open lead is the last thing quoted for it. A lead with no
+/* the value of an open lead is what is quoted for it: each kind of quotation
+   once, the one in use or the latest (quotPicks). A lead with no
    quotation contributes nothing, so the pipeline understates rather than
    inventing a number — the count it covers is printed beside it. */
 function pipelineValue(rows,quotBy){
   let value=0,covered=0;
-  rows.forEach(l=>{const q=quotBy[l.id];if(q){value+=Number(q.price_usd||0);covered++;}});
+  rows.forEach(l=>{const q=quotBy[l.id];if(q){value+=quotSum(quotPicks(l,q));covered++;}});
   return {value,covered};
 }
 
@@ -96,15 +97,15 @@ async function renderSalesReport(){
   const [tg,acts,quots,fins,pays,finrows]=await Promise.all([
     loadTargets(mStart),
     repByIds(()=>sb.from('lead_activities').select('lead_id,activity_type,created_at,note_date,to_stage').order('id'),ids),
-    repByIds(()=>sb.from('quotations').select('lead_id,price_usd,created_at').order('created_at').order('id'),ids),
+    repByIds(()=>sb.from('quotations').select('id,lead_id,price_usd,created_at,quote_type').order('created_at').order('id'),ids),
     repByIds(()=>sb.from('lead_financials').select('lead_id,final_sale_usd').order('lead_id'),ids),
     repByIds(()=>sb.from('lead_payments').select('lead_id,amount_usd,other_fee_usd,paid_on,count_month').order('id'),ids),
-    repByIds(()=>sb.from('lead_finance').select('lead_id,contract_total_usd,follow_up_date,interest_usd,vat_usd,loan_from').order('lead_id'),ids)
+    repByIds(()=>sb.from('lead_finance').select('lead_id,contract_total_usd,follow_up_date,interest_usd,vat_usd,loan_from,closed_usd').order('lead_id'),ids)
   ]);
 
   const byId={}; rows.forEach(l=>byId[l.id]=l);
   const quotBy={},saleBy={},finBy={},paidBy={},feeBy={};
-  quots.forEach(q=>quotBy[q.lead_id]=q);
+  quots.forEach(q=>(quotBy[q.lead_id]=quotBy[q.lead_id]||[]).push(q));
   fins.forEach(f=>saleBy[f.lead_id]=Number(f.final_sale_usd||0));
   finrows.forEach(f=>finBy[f.lead_id]=f);
   pays.forEach(p=>{paidBy[p.lead_id]=(paidBy[p.lead_id]||0)+Number(p.amount_usd||0);
@@ -170,7 +171,7 @@ async function renderSalesReport(){
 
   const pct=repPct, cash=repCash;
   const dueOf=l=>(Number(finBy[l.id]?.contract_total_usd??saleBy[l.id]??0)+coInt(finBy[l.id])+Number(finBy[l.id]?.vat_usd||0))+(feeBy[l.id]||0);
-  const owedOf=l=>Math.max(0,dueOf(l)-(paidBy[l.id]||0));
+  const owedOf=l=>{const x=dueOf(l)-(paidBy[l.id]||0);return Math.max(0,x-closedNow(finBy[l.id],x));};
 
   /* ---- the windows the sheet works in ---- */
   const mtd=[mStart,today];

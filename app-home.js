@@ -167,7 +167,7 @@ async function homeFinance(){
 
   const rows=leads.map(l=>{
     const fb=finBy[l.id]||{}, total=Number(fb.contract_total_usd??saleBy[l.id]??0)+coInt(fb)+Number(fb.vat_usd||0), paid=paidBy[l.id]||0;
-    return {...l,total,paid,due:total-paid,fin:finBy[l.id]||{}};
+    return {...l,total,paid,due:total-paid-closedNow(fb,total-paid),fin:finBy[l.id]||{}};
   });
   /* a deal only counts as due while money is still outstanding, so a fully
      paid one never appears in the follow-up count */

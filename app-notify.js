@@ -6,6 +6,9 @@ let BELLS=[];
 /* a duplicate-customer alert is for the people who take and work leads -
    marketing, sales, the manager and admin - not finance or site (5 Oct 2026) */
 const bellFor=b=>b.kind!=='dup'||['marketing','sales','manager','admin'].includes(ME.role);
+/* what is still owed on a loan is for the people who work with that money */
+const bellText=b=>b.kind==='loan_end'&&!['admin','manager','finance'].includes(ME.role)
+  ?String(b.message||'').replace(/, \$[\d,.]+ still owed/,', money still owed'):b.message;
 const bellSeen=()=>localStorage.getItem('crm-bell-seen')||'1970-01-01';
 async function loadBells(){
   const {data}=await sb.from('notifications').select('*').order('created_at',{ascending:false}).limit(40);
@@ -41,9 +44,9 @@ function popNotice(b){
       :b.kind==='installed'?'Installation finished'
       :b.kind==='boq'?'BOQ not released'
       :b.kind==='dup'?'Duplicate customer'
-      :b.kind==='loan_paid'?'Loan paid in full'
+      :b.kind==='loan_paid'?(/balance closed/.test(b.message||'')?'Loan finished':'Loan paid in full')
       :b.kind==='loan_end'?'Loan ends today':'Notification'}</h5>
-    <p>${esc(b.message)}</p>
+    <p>${esc(bellText(b))}</p>
     <div class="row">
       ${b.lead_id?`<button class="btn-sun" onclick="hidePop();openLead('${b.lead_id}')">Open the lead</button>`:''}
       <button class="btn-line" onclick="hidePop()">Dismiss</button>
@@ -54,7 +57,7 @@ function popNotice(b){
   if(b.kind==='boq'){clearTimeout(POPTIMER);POPTIMER=setTimeout(hidePop,12000);return;}
   bellSound();
   if(window.Notification&&Notification.permission==='granted')
-    try{new Notification('Solarworks CRM',{body:b.message});}catch(e){}
+    try{new Notification('Solarworks CRM',{body:bellText(b)});}catch(e){}
   clearTimeout(POPTIMER);
   POPTIMER=setTimeout(hidePop,9000);
 }
@@ -88,7 +91,7 @@ function openBells(){
     <h2>Notifications</h2>
     <div class="sub">${BELLS.length} most recent, newest first.</div>
     ${BELLS.length?BELLS.map(b=>`<div class="bell-item">
-      <b>${esc(b.message)}</b>
+      <b>${esc(bellText(b))}</b>
       <span>${fmtDT(b.created_at)} · ${esc(staffName(b.created_by))}</span>
       ${b.lead_id?`<button class="btn-mini" style="margin-top:6px" onclick="closeLead();openLead('${b.lead_id}')">Open the lead</button>`:''}
     </div>`).join(''):blank('Nothing yet','Wins and deliveries appear here for everyone.')}

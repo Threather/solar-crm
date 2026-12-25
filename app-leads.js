@@ -18,7 +18,7 @@ async function renderLeads(scope){
     fins:()=>sb.from('lead_financials').select('lead_id,final_sale_usd,payment_plan').order('lead_id'),
     rem:()=>sb.from('lead_activities').select('lead_id,note,note_date,created_at,actor_id')
       .not('note','is',null).order('created_at',{ascending:false}).order('id'),
-    qs:()=>sb.from('quotations').select('id,lead_id,price_usd,created_at,released_date,provided_by,system_type,panel_pcs,panel_brand,panel_watt,inverter_pcs,inverter_kw,inverter_brand,battery_pcs,battery_kwh,battery_kwh_each,battery_brand')
+    qs:()=>sb.from('quotations').select('id,lead_id,price_usd,created_at,released_date,provided_by,system_type,panel_pcs,panel_brand,panel_watt,inverter_pcs,inverter_kw,inverter_brand,battery_pcs,battery_kwh,battery_kwh_each,battery_brand,quote_type')
       .order('created_at',{ascending:false}).order('id')};
   /* admin and the manager see every lead, so byLeadIds will read these tables
      whole and needs no ids from them - start the downloads now, beside the
@@ -43,7 +43,8 @@ async function renderLeads(scope){
   const [fins,rem,qs]=LEADS.length?await Promise.all([
     canSeeMoney()?soft(byLeadIds(B.fins,ids)):[],
     soft(byLeadIds(B.rem,ids)),
-    soft(byLeadIds(B.qs,ids))
+    soft(byLeadIds(B.qs,ids)),
+    mktOnly()?null:loadFirstDeals()
   ]):[[],[],[]];
   if(canSeeMoney()&&LEADS.length){
     const byId=Object.fromEntries(fins.map(f=>[f.lead_id,f.final_sale_usd]));
@@ -65,10 +66,10 @@ async function renderLeads(scope){
     LEADS.forEach(l=>{l.quots=qby[l.id]||[];l.last_quot=l.quots[0]||null;});
     /* the payable total after discount on each Negotiation lead's quotation,
        so a plan can be checked against it (18 Dec 2026) */
-    if(canSeeMoney()){const qids=LEADS.filter(l=>l.stage_code==='agreement_signoff'&&l.payment_plan&&l.quots.length).map(l=>planQ(l).id);
+    if(canSeeMoney()){const qids=LEADS.filter(l=>l.stage_code==='agreement_signoff'&&l.payment_plan&&l.quots.length).flatMap(l=>planQs(l).map(q=>q.id));
       if(qids.length){const {data:docs}=await sb.from('quotation_docs').select('quotation_id,total_usd,updated_at').eq('label','A').in('quotation_id',qids).order('updated_at');
         const tot={};(docs||[]).forEach(d=>{if(Number(d.total_usd)>0)tot[d.quotation_id]=Number(d.total_usd);});
-        LEADS.forEach(l=>{if(l.quots.length){const q=planQ(l);l.plan_base=tot[q.id]||Number(q.price_usd||0);}});}}
+        LEADS.forEach(l=>{if(l.quots.length)l.plan_base=planCents(planQs(l).reduce((a,q)=>a+(tot[q.id]||Number(q.price_usd||0)),0));});}}
     await loadQuotedLog().catch(e=>console.error(e));
   }
   paintLeads();
@@ -157,8 +158,8 @@ function activeStats(){
    leads still on Negotiation that the filters leave, one box per month from
    this month on. Replaces the 40/50/10 stage card. */
 let PLANROWS=[];
-/* the quotation a plan is measured against: the one in use, else the latest */
-const planQ=l=>(l.quots||[]).find(q=>q.id===l.chosen_quotation_id)||(l.quots||[])[0];
+/* what a plan is measured against: each kind of quotation, in use or latest */
+const planQs=l=>quotPicks(l,l.quots);
 /* a plan that no longer adds up to the quotation total, either way */
 const planDiff=l=>{if(!(l.plan_base>0)||!Array.isArray(l.payment_plan))return false;
   return Math.abs(l.payment_plan.reduce((a,x)=>a+Number(x.usd||0),0)-l.plan_base)>0.005;};
@@ -168,13 +169,13 @@ function payFill(){const b=$('paybox');if(!b)return;
   b.style.display=ms.length||miss?'':'none';
   b.innerHTML=(miss?`<div class="payone paymiss" onclick="COLF.plan=['Not set'];LEADPAGE=0;paintLeads()" title="Show them"><span class="n">${miss}</span><span class="l">lead${miss===1?'':'s'} · no payment plan</span></div>`:'')
     +ms.map(o=>`<div class="payone"><span class="n">${fmtMoney(Math.round(o.usd))}</span><span class="l">${esc(monthName(o.m))} · ${o.ids.size} lead${o.ids.size===1?'':'s'}</span></div>`).join('');}
-/* Quoted value (client, 1 Dec 2026): the latest quotation of every lead the
+/* Quoted value (client, 1 Dec 2026): the quotations (quotPicks) of every lead the
    filters leave, so ticking a sale engineer gives that person's figure.
    Redrawn with the table, which is what every filter redraws. */
 function qvFill(rows){
   const b=$('qvbox');if(!b)return;
   const q=rows.filter(l=>l.last_quot);
-  const v=q.reduce((a,l)=>a+Number(l.last_quot.price_usd||0),0);
+  const v=q.reduce((a,l)=>a+quotSum(quotPicks(l,l.quots)),0);
   PLANROWS=rows;payFill();
   b.innerHTML=`<div class="n">${fmtMoney(v)}</div><div class="l">Quoted value (USD)</div><span class="days">${q.length} of ${rows.length} lead${rows.length===1?'':'s'} quoted</span>`;
 }
@@ -227,7 +228,7 @@ function scopeLeads(){
   if(LEADSCOPE==='all')return LEADS_;
   /* a customer who came back: every deal linked to an earlier one by New deal,
      whatever its channel or stage (client, 22 Dec 2026) */
-  if(LEADSCOPE==='repeat')return LEADS_.filter(l=>l.parent_lead_id);
+  if(LEADSCOPE==='repeat')return LEADS_.filter(isExisting);
   return LEADS_.filter(l=>!STAGES.find(s=>s.stage_code===l.stage_code)?.is_terminal);
 }
 /* Won lists in the order the deals were won, the first win as row 1 and each
@@ -274,7 +275,7 @@ const COLSPEC={
   qual:l=>qualText(l),
   eng:l=>l.assigned_to?staffName(l.assigned_to):'Not assigned',
   site:l=>l.site_engineer_id?staffName(l.site_engineer_id):'None',
-  boq:l=>isService(l)?'Service only':(isAddon(l)?'Add-on · ':'')+(l.boq_status||'Not set'),
+  boq:l=>isService(l)?dealKind(l):(isAddon(l)?'Add-on · ':'')+(l.boq_status||'Not set'),
   sched:l=>l.installation_start||l.installation_end?'Scheduled':'Not scheduled',
   fu:fuWord,
   rem:l=>FU_TEST.quiet(l)?'No remark in 7 days':'Remark in last 7 days',
@@ -304,7 +305,7 @@ const COLSPEC={
   commune:l=>l.commune||'—',
   district:l=>l.district||'—',
   prov:l=>l.province||l.city_province||'—',
-  dtype:l=>isService(l)?'Service only':isAddon(l)?'Add-on':'Full package',
+  dtype:l=>dealKind(l),
   panel:l=>[l.panel_brand||'',l.panel_watt?l.panel_watt+'W':''].filter(Boolean).join(' ')||'—',
   wait:l=>{const d=daysIn(l.created_at);return d<=7?'0-7 days':d<=30?'8-30 days':d<=90?'31-90 days':'Over 90 days';}
 };
@@ -560,6 +561,16 @@ const qPack=q=>[q.panel_pcs!=null?q.panel_pcs+' pcs '+(q.panel_brand||'')+(q.pan
   q.battery_brand||q.battery_kwh?(q.battery_brand||'')+' '+(q.battery_kwh_each&&q.battery_pcs>1?q.battery_pcs+' × '+q.battery_kwh_each:q.battery_kwh||'')+'kWh':'']
   .map(x=>String(x||'').trim()).filter(Boolean).join(' · ')||(q.system_type||'—');
 const qUse=(q,l)=>typeof quotInUse==='function'&&quotInUse(q,l,{final_sale_usd:l.final_sale_usd});
+/* a lead's quotation figures: the kinds add up, the options of one kind do not.
+   With General alone these read exactly as they always did. */
+function quotNums(l,qs){
+  if(!qs.length)return {main:null,latest:0,min:0,max:0,used:null};
+  const kinds=QUOTE_TYPES.map(([t])=>qs.filter(q=>qType(q)===t)).filter(x=>x.length);
+  const p=x=>x.map(q=>Number(q.price_usd||0)),sum=f=>planCents(kinds.reduce((a,x)=>a+f(p(x)),0));
+  const used=qs.filter(q=>qUse(q,l));
+  return {main:used.find(q=>qType(q)===qType(kinds[0][0]))||kinds[0][0],latest:quotSum(quotLatest(qs)),
+    min:sum(x=>Math.min(...x)),max:sum(x=>Math.max(...x)),used:used.length?quotSum(used):null};
+}
 function leadGroups(rows){
   const t=$('tablewrap').querySelector('table');if(!t)return;
   const byId=Object.fromEntries(rows.map(l=>[l.id,l]));
@@ -571,7 +582,7 @@ function leadGroups(rows){
     [...t.tBodies[0].rows].forEach(tr=>{const id=(tr.getAttribute('onclick')||'').match(/'([^']+)'/);const l=id&&byId[id[1]];
       if(tr.cells[i])tr.cells[i].insertAdjacentHTML('afterend',`<td>${l?cell(l):''}</td>`);});};
   addAfter('customer',th('Description','desc'),l=>l.lead_description?esc(l.lead_description):'<span class="quiet">—</span>');
-  addAfter('channel',th('Deal type','dtype'),l=>esc(COLSPEC.dtype(l)));
+  addAfter('channel',th('Deal type','dtype'),l=>esc(dealName(l)));
   if(canSeeMoney())addAfter('stage',th('Payment plan','plan'),l=>{const v=COLSPEC.plan(l);
     return v==='Set'||v==='Check'?`${v==='Check'?'<span class="plancheck" title="Plan total differs from the quotation">Check</span> ':''}<b>${fmtMoney(l.payment_plan.reduce((a,x)=>a+Number(x.usd||0),0))}</b><span class="days">${l.payment_plan.length} payment${l.payment_plan.length===1?'':'s'}</span>`:v==='Not set'?'<span class="planover">Not set</span>':'<span class="quiet">—</span>';});
   /* the System group: what was keyed in for the customer */
@@ -594,14 +605,13 @@ function leadGroups(rows){
   t.tHead.rows[0].insertAdjacentHTML('beforeend',qhead.map(h=>`<th data-g="quots">${h}</th>`).join(''));
   [...t.tBodies[0].rows].forEach(tr=>{
     const id=(tr.getAttribute('onclick')||'').match(/'([^']+)'/);const l=id&&byId[id[1]];
-    const qs=(l&&l.quots)||[];const ps=qs.map(q=>Number(q.price_usd||0));
-    const use=l&&qs.find(q=>qUse(q,l));
+    const qs=(l&&l.quots)||[],A=quotNums(l||{},qs),use=A.main;
     tr.insertAdjacentHTML('beforeend',[
       qs.length?`<td data-g="quots" onclick="event.stopPropagation();lgOpenQuots(this,'${l.id}')"><button class="btn-line lgq">${qs.length} ▾</button></td>`:'<td data-g="quots"><span class="quiet">—</span></td>',
-      `<td data-g="quots">${qs.length?esc(qPack(use||qs[0])):''}</td>`,
-      qs.length?`<td data-g="quots" class="nowrap"><b>${fmtMoney(qs[0].price_usd)}</b><span class="days">${fmtDate(qs[0].released_date||qs[0].created_at)}</span></td>`:'<td data-g="quots"></td>',
-      `<td data-g="quots" class="nowrap">${qs.length>1?fmtMoney(Math.min(...ps))+' – '+fmtMoney(Math.max(...ps)):qs.length?fmtMoney(ps[0]):''}</td>`,
-      `<td data-g="quots" class="nowrap">${use?'<b>'+fmtMoney(use.price_usd)+'</b>':qs.length?'<span class="quiet">—</span>':''}</td>`].join(''));
+      `<td data-g="quots">${qs.length?esc(qPack(use)):''}</td>`,
+      qs.length?`<td data-g="quots" class="nowrap"><b>${fmtMoney(A.latest)}</b><span class="days">${fmtDate(qs[0].released_date||qs[0].created_at)}</span></td>`:'<td data-g="quots"></td>',
+      `<td data-g="quots" class="nowrap">${qs.length>1&&A.min!==A.max?fmtMoney(A.min)+' – '+fmtMoney(A.max):qs.length?fmtMoney(A.max):''}</td>`,
+      `<td data-g="quots" class="nowrap">${A.used!=null?'<b>'+fmtMoney(A.used)+'</b>':qs.length?'<span class="quiet">—</span>':''}</td>`].join(''));
   });
   /* every other heading goes into its group by name */
   const heads=[...t.tHead.rows[0].cells];
@@ -648,9 +658,9 @@ function lgOpenQuots(td,id){
   if(nx&&nx.classList.contains('lgqrow')){nx.remove();return;}
   const l=LEADS.find(x=>x.id===id);if(!l)return;
   const n=[...tr.cells].filter(c=>c.style.display!=='none').length;
-  tr.insertAdjacentHTML('afterend',`<tr class="lgqrow"><td colspan="${n}"><table class="table-compact lgqt"><thead><tr><th>#</th><th>Date</th><th>By</th><th>System</th><th>Price</th><th></th></tr></thead><tbody>`
+  tr.insertAdjacentHTML('afterend',`<tr class="lgqrow"><td colspan="${n}"><table class="table-compact lgqt"><thead><tr><th>#</th><th>Date</th><th>By</th><th>Type</th><th>System</th><th>Price</th><th></th></tr></thead><tbody>`
     +[...l.quots].reverse().map((q,i)=>`<tr class="rowlink" onclick="openLead('${id}')"><td>${i+1}</td><td class="nowrap">${fmtDate(q.released_date||q.created_at)}</td>
-      <td class="nowrap">${esc(staffName(q.provided_by))}</td><td>${esc(qPack(q))}</td><td class="nowrap"><b>${fmtMoney(q.price_usd)}</b></td>
+      <td class="nowrap">${esc(staffName(q.provided_by))}</td><td class="nowrap">${esc(qTypeName(q))}</td><td>${esc(qPack(q))}</td><td class="nowrap"><b>${fmtMoney(q.price_usd)}</b></td>
       <td>${qUse(q,l)?'<span class="mark mark-done">In use</span>':''}</td></tr>`).join('')+`</tbody></table></td></tr>`);
 }
 function pager(total,pages){
@@ -686,7 +696,7 @@ function drawActiveTable(rows){
       <td>${stagePill(l.stage_code,l)}</td>
       <td>${qualPill(l)}</td>
       <td>${ME.role==='sales'
-        ?(l.last_quot?`<b>${fmtMoney(l.last_quot.price_usd)}</b><span class="days">${fmtDate(l.last_quot.created_at)}</span>`:'—')
+        ?(l.last_quot?`<b>${fmtMoney(quotSum(quotLatest(l.quots)))}</b><span class="days">${fmtDate(l.last_quot.created_at)}</span>`:'—')
         :(l.assigned_to?'<span class="nm">'+esc(staffName(l.assigned_to))+'</span>':'<span class="pooltag">NOT YET</span>')}</td>
       <td class="${od?'overdue':''}">${fmtDate(l.next_follow_up)}</td>
       <td class="nowrap"><b>${daysIn(l.created_at)}d</b> old<span class="days">${daysIn(l.stage_entered_at)}d in stage</span></td>
@@ -764,7 +774,7 @@ function drawWonTable(rows){
       ${canSeeMoney()?`<td><b>${fmtMoney(l.final_sale_usd)}</b></td>`:''}
       <td>${'<span class="nm">'+esc(staffName(l.assigned_to))+'</span>'}</td>
       <td>${l.site_engineer_id?'<span class="nm">'+esc(staffName(l.site_engineer_id))+'</span>':'<span class="pooltag">NONE</span>'}<span class="days">${esc(l.installation_team||'no team')}</span></td>
-      <td class="nowrap">${isService(l)?`<span class="mark mark-open">Service only</span><span class="days">${esc((l.deal_services||[]).join(', '))}</span>`:l.boq_status==='Done'
+      <td class="nowrap">${isService(l)?`<span class="mark mark-open">${esc(dealName(l))}</span><span class="days">${esc((l.deal_services||[]).join(', '))}</span>`:l.boq_status==='Done'
         ?`<span class="mark mark-done">Done</span>${l.boq_date?`<span class="days">${fmtDate(l.boq_date)}</span>`:''}`
         :l.boq_status
           ?`<span class="mark mark-wait">${esc(l.boq_status)}</span>`
@@ -778,7 +788,16 @@ function drawWonTable(rows){
       <td>${fmtDate(l.stage_entered_at)}</td></tr>`).join('')+`</tbody></table>`;
 }
 /* Existing customers: the deal, the first deal it follows, and where it is */
-const firstDeal=l=>LEADS.find(x=>x.id===l.parent_lead_id)||null;
+/* sales cannot read a first deal somebody else sold, so its ref, name and won
+   date come from fn_first_deals; `open` says whether the lead itself opens */
+let FIRSTD={};
+async function loadFirstDeals(){
+  const {data,error}=await sb.rpc('fn_first_deals',{},{get:true});
+  if(error){console.error('first deals',error);return;}
+  FIRSTD=Object.fromEntries((data||[]).map(d=>[d.lead_id,{id:d.first_id,ref_id:d.first_ref,customer_name:d.first_name,stage_code:d.first_stage,stage_entered_at:d.first_won}]));
+}
+const firstDeal=l=>{const f=LEADS.find(x=>x.id===l.parent_lead_id);if(f)return {...f,open:true};
+  const d=FIRSTD[l.id];return l.parent_lead_id&&d&&d.id===l.parent_lead_id?d:null;};
 function repeatStats(rows){
   const won=rows.filter(l=>l.stage_code===WON),lost=rows.filter(l=>l.stage_code===LOST);
   return `<div class="stats">
@@ -797,7 +816,7 @@ function drawRepeatTable(rows){
       <td class="rowno">${ROWNO+i+1}</td><td class="refid">${esc(l.ref_id||'—')}</td>
       <td class="cust"><b>${esc(l.customer_name)}</b><span class="days">${esc(l.customer_type||'')}</span></td>
       <td class="phone">${l.phone?phoneCell(l.phone):'<span class="pooltag">NO PHONE</span>'}</td>
-      <td class="nowrap">${f?`<a class="lnk" onclick="event.stopPropagation();openLead('${f.id}')">${esc(f.ref_id||f.customer_name)}</a><span class="days">${f.stage_code===WON?'won '+fmtDate(f.stage_entered_at):esc(stageName(f.stage_code))}</span>`:'<span class="quiet">—</span>'}</td>
+      <td class="nowrap">${f?`${f.open?`<a class="lnk" onclick="event.stopPropagation();openLead('${f.id}')">${esc(f.ref_id||f.customer_name)}</a>`:`<span class="refid">${esc(f.ref_id||f.customer_name)}</span>`}<span class="days">${f.stage_code===WON?'won '+fmtDate(f.stage_entered_at):esc(stageName(f.stage_code))}</span>`:'<span class="quiet">—</span>'}</td>
       <td>${chanCell(l)}</td>
       <td>${stagePill(l.stage_code,l)}</td>
       ${canSeeMoney()?`<td><b>${l.final_sale_usd!=null?fmtMoney(l.final_sale_usd):'—'}</b></td>`:''}

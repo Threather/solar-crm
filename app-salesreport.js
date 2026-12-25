@@ -97,7 +97,7 @@ const srInspect=r=>r.edc_inspection_date||r.edc_provincial_date||r.edc_pp_date||
 const srEstimate=r=>{const n=r.expected.find(p=>p.expected_on>=localDay(new Date()))||r.expected[r.expected.length-1];
   return n?monthName(n.expected_on.slice(0,7)):'';};
 const srBattery=r=>r.battery_kwh||(r.battery_kwh_each&&r.battery_pcs?r.battery_kwh_each*r.battery_pcs:null);
-const srLeft=r=>Math.max(0,finDue(r)-finPaid(r));
+const srLeft=r=>Math.max(0,finBal(r));
 
 /* THE COLUMNS, once. h = the client's heading, g = group, v = the value,
    t = how it is drawn (money, date, name, cut, n), f = has a heading filter.
@@ -111,7 +111,7 @@ function srCols(n){
     {x:1,h:'Month won',g:'deal',v:r=>srMonth(r)?monthName(srMonth(r)):'',f:1},
     {x:3,h:'Agreement Sign Off Date',g:'deal',v:r=>r.stage_entered_at?localDay(r.stage_entered_at):'',t:'date',fv:r=>srMon((r=>r.stage_entered_at?localDay(r.stage_entered_at):'')(r)),f:1},
     {x:4,h:'Lead Received Date',g:'deal',v:r=>r.lead_date||localDay(r.created_at),t:'date',fv:r=>srMon((r=>r.lead_date||localDay(r.created_at))(r)),f:1},
-    {x:4.5,h:'Deal type',g:'deal',v:r=>dealWord(r),fv:r=>isService(r)?'Service only':isAddon(r)?'Add-on':'Full package',f:1},
+    {x:4.5,h:'Deal type',g:'deal',v:r=>dealWord(r),fv:r=>dealKind(r),f:1},
     {x:5,h:'Sales Person',g:'deal',v:r=>r.assigned_to?staffName(r.assigned_to):'',f:1},
     {x:6,h:'Referral By',g:'deal',v:r=>r.referrer_name||'',f:1},
     {x:7,h:'Lead Channel',g:'deal',v:r=>(r.lead_channel||'').replace(/_/g,' '),f:1},

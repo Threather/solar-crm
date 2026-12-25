@@ -86,7 +86,7 @@ async function mgmtCompute(P,R,PW){
     repByIds(()=>sb.from('quotations').select('lead_id,price_usd,provided_by,released_date,created_at').order('created_at').order('id'),ids),
     repByIds(()=>sb.from('lead_financials').select('lead_id,final_sale_usd').order('lead_id'),ids),
     repByIds(()=>sb.from('lead_payments').select('lead_id,amount_usd,other_fee_usd,paid_on,count_month,created_at').order('id'),ids),
-    repByIds(()=>sb.from('lead_finance').select('lead_id,contract_total_usd,follow_up_date,interest_usd,vat_usd,loan_from').order('lead_id'),ids),
+    repByIds(()=>sb.from('lead_finance').select('lead_id,contract_total_usd,follow_up_date,interest_usd,vat_usd,loan_from,closed_usd').order('lead_id'),ids),
     /* what customers have promised to pay, keyed in by admin on Finance */
     rowsOf(()=>sb.from('lead_expected_payments').select('lead_id,expected_on,amount_usd,created_at').order('expected_on').order('id')).then(r=>r.data||[])
   ]);
@@ -119,7 +119,7 @@ async function mgmtCompute(P,R,PW){
 
   /* ---- the KPI row: collection ---- */
   const dueOf=l=>Number(finBy[l.id]?.contract_total_usd??saleBy[l.id]??0)+coInt(finBy[l.id])+Number(finBy[l.id]?.vat_usd||0)+(feeBy[l.id]||0);
-  const owedOf=l=>Math.max(0,dueOf(l)-(paidBy[l.id]||0));
+  const owedOf=l=>{const x=dueOf(l)-(paidBy[l.id]||0);return Math.max(0,x-closedNow(finBy[l.id],x));};
   const collected=pays.filter(p=>inWin(countDay(p))).reduce((a,p)=>a+Number(p.amount_usd||0),0);
   const outstanding=won.reduce((a,l)=>a+owedOf(l),0);
   const owingNoDate=won.filter(l=>owedOf(l)>0.005&&!(finBy[l.id]&&finBy[l.id].follow_up_date)).length;
@@ -428,7 +428,9 @@ async function mgmtCompute(P,R,PW){
      (Kevin, 28 Sep 2026). Total Payment Expected is that plus what has come in. */
   /* promised payments falling inside the period, to its end */
   /* less what those customers have already paid in the period (expStill) */
-  const expThisSum=expStill(expd,pays,bA,bEnd).total;
+  /* a deal whose balance admin closed has nothing still to come */
+  const shut=new Set(won.filter(l=>finBy[l.id]&&finBy[l.id].closed_usd&&owedOf(l)<=0.005).map(l=>l.id));
+  const expThisSum=expStill(expd.filter(e=>!shut.has(e.lead_id)),pays,bA,bEnd).total;
   const expected=mtdCollected+expThisSum;
   const pct2=v=>v==null?'—':v.toFixed(2)+'%';
   /* a pie with the total under it and a ledger beside it, for the two money

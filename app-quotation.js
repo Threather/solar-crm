@@ -427,6 +427,10 @@ function quoteSheetHtml(q,leadId,lang){
    the parts-replacement lines; the client had both removed, so they come off
    whenever a saved sheet is opened (the stored copy is left as it was) */
 function qdocP2Trim(doc){
+  /* payback reads in years since 25 Dec 2026; the figure itself is worked out
+     again by the sheet's script, so only its unit is saved text */
+  const pay=doc.getElementById('o-pay'),unit=pay&&pay.nextElementSibling;
+  if(unit)unit.textContent=/[a-z]/i.test(unit.textContent)?QT_EN.years:QT_KM.years;
   /* the electrical set's warranty is 1 year now (client, 18 Dec 2026) */
   doc.querySelectorAll('.sheet .wty').forEach(e=>{if(/ធានារយៈពេល\s*2\s*ឆ្នាំ/.test(e.textContent))e.textContent='ធានារយៈពេល 1ឆ្នាំ';});
   doc.querySelectorAll('.sheet.p2 table.items').forEach(t=>{
@@ -491,7 +495,7 @@ async function qdocSave(w,update){
   let src=(LEADQUOTS||[]).find(x=>x.id===w.__qid)||(QUOTS||[]).find(x=>x.id===w.__qid);
   if(!src){const r=await sb.from('quotations').select('*').eq('id',w.__qid).single();src=r.data;}
   if(!src){w.alert('Could not find the quotation this came from.');return;}
-  const keep=['lead_id','roof_type','system_type','ampere_phase','panel_pcs','panel_brand','panel_watt','panel_kwp',
+  const keep=['lead_id','quote_type','roof_type','system_type','ampere_phase','panel_pcs','panel_brand','panel_watt','panel_kwp',
     'inverter_kw','inverter_brand','inverter_pcs','inverter_kw_total','battery_pcs','battery_kwh_each','battery_kwh','battery_brand'];
   const row={provided_by:ME.id,price_usd:total};keep.forEach(k=>{if(src[k]!==undefined)row[k]=src[k];});
   const {data:nq,error:qe}=await sb.from('quotations').insert(row).select().single();
@@ -499,7 +503,7 @@ async function qdocSave(w,update){
   const {data:nd,error:de}=await sb.from('quotation_docs').insert({quotation_id:nq.id,lang:w.__lang||'km',label:'A',
     sheet_html:html,total_usd:total,created_by:ME.id}).select('id').single();
   if(de){w.alert('The new quotation was saved, but not its edits. '+why(de));}
-  await logActivity(nq.lead_id,'note',null,null,'Quotation released: $'+total);
+  await logActivity(nq.lead_id,'note',null,null,'Quotation released: $'+total+(qType(nq)==='general'?'':' ('+qTypeName(nq)+')'));
   qdocBind(w,nq.id,w.__lang,nd?nd.id:null,'A');
   /* the lead window, if it is open, gets the new card where it stands */
   LEADQUOTS=[nq,...(LEADQUOTS||[])];
@@ -569,6 +573,129 @@ async function qdocDelete(id){
   toast('Copy deleted');qdocsFill();
 }
 
+/* ---------------- EAC APPLICATION, COMPONENT & MATERIAL (25 Dec 2026) ----------------
+   The client's own two sheets (docs/quotation-templates in the backup repo),
+   each one page. They share General's stylesheet, toolbar, VAT tick, discount
+   lines, saving and downloads; only the body is their own. The Khmer is the
+   client's with its slips put right; the English is ours, line for line. */
+const QX_KM={letters:['ក','ខ','គ','ឃ','ង'],n:['១','២','៣'],
+  tin:'លេខអត្ដសញ្ញាណកម្ម(VATTIN):', invsize:'ទំហំអាំងវែទ័រ:', panelTotal:'ទំហំសរុបសូឡា:', remark:'ចំណាំ',
+  e1:'ឧបករណ៍រួមមានក្នុងប្រព័ន្ធដែលស្នើរ', panel:'ផ្ទាំងសូឡា', inverter:'អាំងវែទ័រ', battery:'អាគុយ',
+  e2:'ការប្រឹក្សា, ចុះត្រួតពិនិត្យ និងសិក្សាផ្ទាល់',
+  e2l:['ត្រួតពិនិត្យលើប្រព័ន្ធ ខ្សែដី','ត្រួតពិនិត្យទូរភ្លើង អាគុយ និងអាំងវែទ័រ','ត្រួតពិនិត្យលើប្រព័ន្ធសូឡា','ពិនិត្យមើលសំណុំរចនាសម្ព័ន្ធដំឡើង (Mounting Structure)','ប្រព័ន្ធខ្សែភ្លើង ។ល។'],
+  e3:'សេវាកម្មរៀបចំឯកសារ និងសម្របសម្រួលការស្នើសុំតភ្ជាប់ចរន្តអគ្គិសនីជាមួយសូឡា',
+  e3l:['ជូនដំណឹងដល់ អគ្គិសនីកម្ពុជា (EDC) ឬ អាជ្ញាធរអគ្គិសនីមូលដ្ឋាន','រៀបចំឯកសារ និងការដាក់ពាក្យស្នើសុំទៅកាន់អាជ្ញាធរពាក់ព័ន្ធ តាំងពីដើមរហូតដល់ប្រព័ន្ធសូឡាដំណើរការបានជោគជ័យ','ការធ្វើតេស្តប្រព័ន្ធ និងការដាក់ឱ្យដំណើរការ','ប្លង់បច្ចេកទេសអគ្គិសនី AC/DC ។ល។'],
+  eNotes:['១. ថ្លៃសេវារៀបចំឯកសារ: ជាថ្លៃឈ្នួលពលកម្ម និងការសម្របសម្រួលរបស់ក្រុមការងារយើងខ្ញុំតែប៉ុណ្ណោះ។',
+    '២. គ្រប់ការចំណាយទាំងអស់ដែលទាក់ទងនឹងការទិញសម្ភារៈ (ខ្សែភ្លើង, នាឡិកាស្តង់, ឬឧបករណ៍បច្ចេកទេសផ្សេងៗ) គឺ មិនត្រូវបានរួមបញ្ចូលក្នុងថ្លៃសេវារៀបចំឯកសារនេះទេ',
+    '៣. ក្នុងករណីមានការបន្ថែម ឬកែប្រែឧបករណ៍/សម្ភារៈ តាមតម្រូវការជាក់ស្តែងរបស់អាជ្ញាធរពាក់ព័ន្ធ ម្ចាស់ផ្ទះត្រូវទទួលខុសត្រូវរាល់ការចំណាយទាំងនោះដោយផ្ទាល់។'],
+  eTotal:'តម្លៃសរុប', ePayHead:'* ដំណាក់កាលនៃការបង់ប្រាក់៖',
+  ePay:['១. ការបង់ប្រាក់ ៥០% ៖ ទូទាត់នៅថ្ងៃដែលភាគី (ខ) បានយល់ព្រមប្រើប្រាស់សេវាកម្មភាគី (ក)',
+    '២. ការបង់ប្រាក់ ៥០% ៖ ទូទាត់នៅពេលដែលភាគី (ខ) បានទទួលលិខិតអនុញ្ញាតសម្រាប់តម្លើងសូឡាពីអាជ្ញាធរអគ្គិសនីកម្ពុជា'],
+  c1:'គ្រឿងសំខាន់ៗនៃប្រព័ន្ធដែលនឹងបន្ថែម', mount:'គ្រឿងបង្គុំប្រព័ន្ធសូឡា',
+  mountLine:r=>'គ្រឿងបង្គុំទម្រសូឡា'+(/zinc/i.test(r)?' ប្រភេទដំបូល ស័ង្កសី':/tile/i.test(r)?' ប្រភេទដំបូល ក្បឿង':/rc|awning|concrete/i.test(r)?' ប្រភេទដំបូល បេតុង':/ground/i.test(r)?' សម្រាប់ជើងទម្រលើដី':''),
+  c2:'គ្រឿងបង្គុំអគ្គិសនីដែលត្រូវបន្ថែម',
+  wires:['ខ្សែភ្លើង AC','ខ្សែភ្លើង DC','ខ្សែដី'], box:'ប្រអប់ភ្លើងចំនួន', dc:'ឧបករណ៍ការពារ DC', ac:'ឧបករណ៍ការពារ AC', ats:'ATS ចំនួន', sets:'ឈុត',
+  payTitle:'លក្ខខណ្ឌក្នុងការទូទាត់ប្រាក់', price:'តម្លៃ', cPayHead:'# ការទូទាត់ប្រាក់', cPay:'ក. ទូទាត់ ១០០% នៅថ្ងៃដែលតម្លើងជូនអតិថិជនរួចរាល់',
+  phase:(p,s)=>[p?p+'-Phase':'',s||'',s?'System':''].filter(Boolean).join(' '),
+  agreed:'បានយល់ព្រម', sign:'ហត្ថលេខា', signDate:'កាលបរិច្ឆេទ', prepared:'រៀបចំដោយ:', name:'ឈ្មោះ៖'};
+const QX_EN={letters:['A','B','C','D','E'],n:['1','2','3'],
+  tin:'VAT TIN:', invsize:'Inverter size:', panelTotal:'Total solar size:', remark:'Remark',
+  e1:'Equipment included in the proposed system', panel:'Solar panels', inverter:'Inverter', battery:'Battery',
+  e2:'Consultation, site inspection and on-site study',
+  e2l:['Inspection of the earthing system','Inspection of the distribution box, battery and inverter','Inspection of the solar system','Inspection of the mounting structure','Electrical wiring, etc.'],
+  e3:'Documentation and coordination of the application to connect solar to the electricity grid',
+  e3l:['Notification to Electricité du Cambodge (EDC) or the local electricity authority','Preparing documents and submitting applications to the relevant authorities, from the start until the solar system is successfully in operation','System testing and commissioning','AC/DC electrical technical drawings, etc.'],
+  eNotes:['1. Documentation service fee: covers the labour and coordination of our team only.',
+    '2. All costs of purchasing materials (electrical cable, standard meters or other technical equipment) are not included in this documentation service fee.',
+    '3. If equipment or materials must be added or changed as the relevant authorities require, the house owner is directly responsible for all of those costs.'],
+  eTotal:'Total price', ePayHead:'* Payment stages:',
+  ePay:['1. 50% payment: on the day Party (B) agrees to use the services of Party (A)',
+    '2. 50% payment: when Party (B) has received the permit to install solar from the Cambodian electricity authority'],
+  c1:'Main components to be added', mount:'Solar mounting system',
+  mountLine:r=>'Solar mounting structure'+(/zinc/i.test(r)?', zinc roof':/tile/i.test(r)?', tile roof':/rc|awning|concrete/i.test(r)?', concrete roof':/ground/i.test(r)?', ground mounted':''),
+  c2:'Electrical components to be added',
+  wires:['AC cable','DC cable','Earth cable'], box:'Distribution boxes:', dc:'DC protection devices', ac:'AC protection devices', ats:'ATS:', sets:'set(s)',
+  payTitle:'Payment terms', price:'Price', cPayHead:'# Payment', cPay:'A. 100% on the day installation for the customer is complete',
+  phase:QX_KM.phase,
+  agreed:'Agreed by', sign:'Signature', signDate:'Date', prepared:'Prepared by:', name:'Name:'};
+/* a box that belongs to the sheet: while every box on its line is empty the
+   line is faint on screen and does not print (optSweep, in the sheet's script) */
+const optBox=(w,v)=>`<span class="fill opt" contenteditable="true" style="min-width:${w}px">${v==null?'':esc(String(v))}</span>`;
+function quoteExtraSheet(q,l,c,cell){
+  const X=QT.lang==='en'?QX_EN:QX_KM, eac=qType(q)==='eac';
+  const code={panel:panelModel(q.panel_brand,q.panel_watt),inv:inverterModel(q.inverter_brand,q.inverter_kw,q.ampere_phase),
+    batt:batteryModel(q.battery_brand,q.battery_kwh_each||q.battery_kwh)};
+  const has=(...v)=>v.some(x=>x!=null&&x!==''&&Number(x)!==0);
+  const P=has(q.panel_brand,q.panel_pcs,q.panel_watt),I=has(q.inverter_brand,q.inverter_kw,q.inverter_pcs),
+    B=has(q.battery_brand,q.battery_pcs,q.battery_kwh_each,q.battery_kwh)&&!(eac&&isOnGrid(q.system_type));
+  const kv=(k,v)=>`<div class="ind">* <span class="kv">${k}</span>: ${v}</div>`;
+  const wty=x=>`<span class="wty">${x||QT.warranty}: ${qb(16)} ${QT.yr}</span>`;
+  const it=v=>`<span class="it">${esc(v)}</span>`;
+  const battEach=q.battery_kwh_each||q.battery_kwh||'';
+  /* the equipment, in the order of their sheet, only what was keyed in */
+  const parts=[];
+  if(P)parts.push([X.panel,kv(QT.model,it(modelLine(code.panel,q.panel_brand,'panel',q.panel_watt)))+kv(QT.panelsize,(q.panel_watt||'')+' Wp'),
+    (q.panel_pcs||'')+' '+QT.unitPanel,wty()+wty(QT.perfWarranty),imgFor(code.panel,'Panel',q.panel_brand,q.panel_watt)]);
+  if(I)parts.push([X.inverter,kv(QT.model,it(modelLine(code.inv,q.inverter_brand,'inverter',q.inverter_kw)+(eac&&q.system_type&&!code.inv.toLowerCase().includes(q.system_type.toLowerCase())?' ('+q.system_type+')':'')))+kv(QT.invsize,(q.inverter_kw||'')+' kWac'),
+    (q.inverter_pcs||'')+' '+QT.unitPiece,wty(),imgFor(code.inv,'Inverter',q.inverter_brand,q.inverter_kw)]);
+  if(B)parts.push([X.battery,kv(QT.model,it(modelLine(code.batt,q.battery_brand,'battery',battEach)))+kv(QT.battcap,esc(String(battEach))+' kWh'),
+    (q.battery_pcs||'')+' '+QT.unitPiece,wty(),imgFor(code.batt,'Battery',q.battery_brand,battEach)]);
+  if(!eac&&P)parts.push([X.mount,'<div class="ind">* '+X.mountLine(q.roof_type||l.roof_type||'')+'</div>',qb(26,'1')+' '+QT.unitSet,'',sharedPhoto('mounting','img/mounting.png')]);
+  const lab=(i,t)=>X.letters[i]+'. '+t;
+  let no=0;
+  const equip=parts.length?`<tr class="comp"><td class="n" rowspan="${parts.length+1}">${X.n[no++]}</td><td class="sec2">${eac?X.e1:X.c1}</td><td class="q"></td><td class="im"></td></tr>`
+    +parts.map((p,i)=>`<tr class="comp"><td>${lab(i,p[0])}${p[1]}</td><td class="q">${p[2]}${eac?'':p[3]}</td><td class="im">${eac?'':cell(c.base,p[4])}</td></tr>`).join(''):'';
+  const list=(head,lines)=>`<tr><td class="n">${X.n[no++]}</td><td><span class="sec2">${head}</span>${lines.map((t,i)=>`<div class="ind">${lab(i,t)}</div>`).join('')}</td><td class="q">1 ${QT.unitSet}</td><td class="im"></td></tr>`;
+  const kwac=c.kwac?+c.kwac.toFixed(2):'', type=eac?(q.system_type||''):X.phase(phaseNum(q.ampere_phase),q.system_type);
+  const meta=(k,v,k2,v2)=>`<tr><td class="lab">${k}</td><td>${v}</td><td class="lab">${k2||''}</td><td>${v2||''}</td></tr>`;
+  const size=(v,u)=>`<span class="num">${qb(26,v)}</span> <span class="unit">${u}</span>`;
+  const top=`<table class="meta"><colgroup><col style="width:15%"><col style="width:45%"><col style="width:15%"><col style="width:25%"></colgroup>
+    <tr><td class="lab">${QT.cust}</td><td class="val">${esc(l.customer_name||'')}</td><td></td><td></td></tr>
+    ${meta(QT.addr,esc(c.addr))}
+    ${meta(QT.phone,esc(l.phone||''),QT.date,'<b>'+fmtDate(q.released_date||q.created_at)+'</b>')}
+    ${eac?`<tr class="optline"><td class="lab">${X.tin}</td><td>${optBox(120)}</td><td></td><td></td></tr>`:''}
+    ${meta(QT.systype,qb(60,type),QT.valid,qb(40,QT.validDays))}
+    ${eac||P?meta(eac?X.panelTotal:QT.size,size(c.kwp?c.kwp.toFixed(2):'','kWp')):''}
+    ${eac||I?meta(X.invsize,size(kwac,'kWac')):''}
+    ${B?meta(QT.battsize,size(q.battery_kwh||'','kWh')):''}</table>`;
+  const wire=t=>`<div class="ind optline">* ${t} (${optBox(60)}) ${optBox(34)} m</div>`;
+  const count=(t,u)=>`<div class="ind optline">* ${t} ${optBox(30)}${u?' '+u:''}</div>`;
+  const body=eac?equip+list(X.e2,X.e2l)+list(X.e3,X.e3l)
+    :equip+`<tr class="optgroup"><td class="n">${X.n[no]}</td><td><span class="sec2">${X.c2}</span>${X.wires.map(wire).join('')}${count(X.box)}${count(X.dc,X.sets)}${count(X.ac,X.sets)}${count(X.ats)}</td>
+      <td class="q">1 ${QT.unitSet}</td><td class="im">${cell(c.base,sharedPhoto('electrical','img/electrical.jpg'))}</td></tr>`;
+  const amt=v=>`<span class="amt"><span class="cur">$</span><span>${v}</span></span>`;
+  const left=eac
+    ?[`<div class="warnlab"><b>${QT.note}</b></div>${X.eNotes.map(t=>'<div>'+t+'</div>').join('')}`,X.eTotal,`<div class="warnlab"><b>${X.ePayHead}</b></div>${X.ePay.map(t=>'<div><b>'+t+'</b></div>').join('')}`]
+    :[`<b>${X.payTitle}</b>`,X.price,`<div><b>${X.cPayHead}</b></div><div><b>${X.cPay}</b></div>`];
+  return `<div class="sheet qx" data-kind="${qType(q)}" contenteditable="true">
+  <div class="hdr"><img class="logo qbrand" src="${c.base}img/logo.png" alt="" onerror="this.remove()">
+    <div class="co"><span class="qbrand"><b>${QT.company}</b><br></span>${QT.addr1}<br>${QT.addr2}<br>${QT.tel}</div></div>
+  <h1>${QT.title}</h1>${top}
+  <table class="items"><colgroup><col class="c-n"><col class="c-d"><col class="c-q"><col class="c-i"></colgroup>
+    <thead><tr><th>${QT.no}</th><th>${QT.desc}</th><th>${QT.qty}</th><th>${eac?X.remark:QT.img}</th></tr></thead><tbody>${body}</tbody></table>
+  <table class="money"><colgroup><col class="c-l"><col class="c-v"></colgroup>
+    <tr><td class="qxnote">${left[0]}</td><td class="hd">${left[1]}</td></tr>
+    <tr><td class="qxnote">${left[2]}</td><td class="v" id="p-cell">${amt(qnum(c.price))}</td></tr>
+    <tr id="r-vat"><td class="tot">${QT.vat10}</td><td class="v" id="o-vat"></td></tr>
+    <tr id="r-grand"><td class="tot">${QT.grand}</td><td class="v paid" id="o-grand"></td></tr>
+    <tr id="r-d1"><td class="dlab"><span class="box lbl" contenteditable="true">${QT.discount}</span></td><td class="v"><span class="box num" id="f-d1" contenteditable="true"></span></td></tr>
+    <tr id="r-d2"><td class="dlab"><span class="box lbl" contenteditable="true"></span></td><td class="v"><span class="box num" id="f-d2" contenteditable="true"></span></td></tr>
+    <tr id="r-net"><td class="tot">${QT.netTotal}</td><td class="v paid" id="o-net"></td></tr></table>
+  ${VATBOX}
+  <div class="sign">
+    <div>${eac?`<div>${QT.approved}</div><div class="dots">${QT.dots}</div><div><b>${QT.approverName}</b></div><div>${QT.approverRole}</div>`
+      :`<div>${X.prepared}</div><div class="dots">${QT.dots}</div><div><b>${X.name} ${esc(staffName(q.provided_by))}</b></div>`}
+      <div class="qbrand"><b>${QT.company}</b></div></div>
+    <div style="text-align:center"><div><b>${X.agreed}</b></div><div class="dots">${QT.dots}</div><div>${X.sign}</div><div style="margin-top:4mm">${QT.dots}</div><div>${X.signDate}</div></div>
+  </div>
+</div>`;
+}
+const VATBOX=`<div class="vatbox" contenteditable="false">
+    <label><input type="checkbox" id="vat-on" checked> Include VAT (10%)</label>
+    <label id="disc-box"><input type="checkbox" id="disc-on"> Add a discount line</label>
+    <label id="disc2-box"><input type="checkbox" id="disc2-on"> One more line</label>
+  </div>`;
+
 function quoteHtml(q,l,c){
   /* onerror empties the cell, so a photo that has not been added yet leaves a
      blank box on the sheet instead of a broken-image icon */
@@ -618,6 +745,8 @@ function quoteHtml(q,l,c){
         return !!e&&getComputedStyle(e).display!=='none';};
       const net=price-(shown('r-d1')?g('f-d1'):0)-(shown('r-d2')?g('f-d2'):0);
       document.getElementById('o-net').innerHTML='<span class="amt"><span class="cur">$</span><span>'+f(net)+'</span></span>';
+      /* the two service sheets have no savings block */
+      if(!document.getElementById('o-year')){optSweep();return;}
       const val=g('f-annual')*g('f-tariff');
       /* EDC compensation is the band rate on everything produced in the year,
          so it follows the annual figure instead of being typed again */
@@ -627,12 +756,21 @@ function quoteHtml(q,l,c){
       document.getElementById('o-prod').innerText=f(val);
       document.getElementById('o-year').innerText=f(year);
       document.getElementById('o-mon').innerText=f(mon);
-      /* Their own sheet works payback in MONTHS: the total over the monthly
-         saving, and the unit cell reads ខែ. It follows the VAT tick, because a
-         customer quoted without VAT never pays the grand total and should not
-         be shown earning it back. */
+      /* Payback in YEARS (client, 25 Dec 2026; it read months from 11 Sep):
+         the total over the monthly saving, over twelve. It follows the VAT
+         tick, because a customer quoted without VAT never pays the grand
+         total and should not be shown earning it back. */
       const total=document.getElementById('vat-on').checked?price+vat:net;
-      document.getElementById('o-pay').innerText=mon>0?f(total/mon):'';
+      document.getElementById('o-pay').innerText=mon>0?f(total/mon/12):'';
+    }
+    /* a line whose boxes are all empty does not print, and a group whose lines
+       are all empty goes with them */
+    function optSweep(){
+      document.querySelectorAll('.optline').forEach(function(e){
+        const b=[].slice.call(e.querySelectorAll('.opt'));
+        e.classList.toggle('optempty',!b.some(function(x){return x.innerText.trim();}));});
+      document.querySelectorAll('.optgroup').forEach(function(e){
+        e.classList.toggle('optempty',!e.querySelector('.optline:not(.optempty)'));});
     }
     /* some customers are quoted with VAT and some without, so the two lines
        come off the sheet rather than being crossed out by hand */
@@ -661,9 +799,10 @@ function quoteHtml(q,l,c){
          the sheet until someone asks for them - and the tick that asks for
          them is meaningless while VAT is on */
       document.getElementById('disc-box').style.display=on?'none':'';
-      /* without VAT the sheet carries no Solarworks logo or name, on both
-         pages; address and phone stay (client, 10 Dec 2026) */
-      document.querySelectorAll('.qbrand').forEach(e=>{e.style.display=on?'':'none';});
+      /* without VAT the whole company header goes - logo, name, address and
+         phone - on every page, and the name in the signature box with it
+         (client, 25 Dec 2026) */
+      document.querySelectorAll('.hdr,.qbrand').forEach(e=>{e.style.display=on?'':'none';});
       discToggle();
     }
     /* one line per tick. A second is offered only once the first is on the
@@ -678,8 +817,13 @@ function quoteHtml(q,l,c){
          stays. A discount line brings the subtotal back, because then the two
          differ and the sheet has to show the arithmetic. */
       const bare=one?false:!document.getElementById('vat-on').checked;
-      document.getElementById('r-sub').style.display=bare?'none':'';
-      document.getElementById('r-net').classList.toggle('topless',bare);
+      const sub=document.getElementById('r-sub'),pc=document.getElementById('p-cell');
+      if(sub){sub.style.display=bare?'none':'';
+        document.getElementById('r-net').classList.toggle('topless',bare);}
+      /* on the two service sheets the price sits beside the payment terms and
+         stays; it takes the yellow when it is itself the total */
+      if(pc){pc.classList.toggle('paid',bare);if(bare)document.getElementById('r-net').style.display='none';
+        else if(one)document.getElementById('r-net').style.display='';}
       document.getElementById('r-d1').style.display=one?'':'none';
       document.getElementById('r-d2').style.display=two?'':'none';
       document.getElementById('disc2-box').style.display=one?'':'none';
@@ -712,7 +856,7 @@ function quoteHtml(q,l,c){
       if(on&&!st){
         st=document.createElement('style');st.id=id;
         st.textContent='.fill{background:none!important;border-bottom:none!important}'
-          +'.box{background:none!important;border:none!important}';
+          +'.box{background:none!important;border:none!important}.optempty{display:none!important}.opt{min-width:0!important;padding:0!important}';
         document.head.appendChild(st);
       } else if(!on&&st) st.remove();
     }
@@ -757,7 +901,8 @@ function quoteHtml(q,l,c){
       const doc=document.createElement('div');
       doc.innerHTML=document.body.innerHTML;
       doc.querySelectorAll('.bar,.vatbox').forEach(function(e){e.remove();});
-      doc.querySelectorAll('.qbrand').forEach(function(e){if(e.style.display==='none')e.remove();});
+      doc.querySelectorAll('.hdr,.qbrand').forEach(function(e){if(e.style.display==='none')e.remove();});
+      doc.querySelectorAll('.optempty').forEach(function(e){e.remove();});
       doc.querySelectorAll('.lower').forEach(function(low){
         const l=low.querySelector('.lower-l'), fn=low.querySelector('.fn');
         if(!l||!fn)return;
@@ -789,6 +934,9 @@ function quoteHtml(q,l,c){
     document.getElementById('vat-on').addEventListener('change',vatToggle);
     document.getElementById('disc-on').addEventListener('change',discToggle);
     document.getElementById('disc2-on').addEventListener('change',discToggle);
+    /* at once, not only when the photos have loaded: a saved sheet opens with
+       the figures it was saved with until this runs */
+    recalc();vatToggle();
     window.addEventListener('load',function(){recalc();vatToggle();});
   </scr`+`ipt>`;
   const kwpTxt=c.kwp?c.kwp.toFixed(2):'';
@@ -1050,7 +1198,21 @@ function quoteHtml(q,l,c){
   /* an empty cell prints as nothing. It used to print a dotted rule, which
      read as a row of full stops on a customer's sheet rather than as a blank
      waiting to be filled in. */
+  /* the EAC and Component sheets: one page each, so the type can breathe */
+  .qx{font-size:10px;line-height:1.4}
+  .qx .meta td{font-size:10px}
+  .qx .items td{padding:3px 6px}.qx .items th{padding:4px}
+  .qx .items td.im img{max-height:15mm}.qx .items td.im img.tall{max-height:18mm}
+  .qx .wty{font-size:9.5px}
+  .qx .sign{margin-top:5mm}.qx .sign>div{min-height:0}.qx .sign .dots{margin-top:14mm}
+  .qx .kv{min-width:110px}
+  .qx .money td{padding:3px 7px;font-size:10px}
+  .qx .money td.hd{vertical-align:middle;font-size:12px}
+  .qx .money td.paid{font-size:13px}
+  .optempty{opacity:.45}
   @media print{
+    .optempty{display:none!important}
+    .opt{min-width:0!important;padding:0}
     .bar,.vatbox{display:none}.fill{background:none;border-bottom:none}
     /* both discount boxes print as plain text. They are yellow and outlined on
        screen because they are there to be typed into; on paper the line reads
@@ -1069,7 +1231,7 @@ function quoteHtml(q,l,c){
   <span style="font-size:11px;color:#555;align-self:center">Every line can be edited. Yellow marks what changes on each quotation.</span>
 </div>
 
-<div class="sheet" contenteditable="true">
+${qType(q)!=='general'?quoteExtraSheet(q,l,c,cell):`<div class="sheet" contenteditable="true">
   <div class="hdr">
     <img class="logo qbrand" src="${c.base}img/logo.png" alt="" onerror="this.remove()">
     <div class="co"><span class="qbrand"><b>${QT.company}</b><br></span>${QT.addr1}<br>${QT.addr2}<br>${QT.tel}</div>
@@ -1181,11 +1343,7 @@ function quoteHtml(q,l,c){
     <tr><td class="pay" colspan="2">${QT.pay2}</td></tr>
     <tr><td class="pay" colspan="2">${QT.pay3}</td></tr>
   </table>
-  <div class="vatbox" contenteditable="false">
-    <label><input type="checkbox" id="vat-on" checked> Include VAT (10%)</label>
-    <label id="disc-box"><input type="checkbox" id="disc-on"> Add a discount line</label>
-    <label id="disc2-box"><input type="checkbox" id="disc2-on"> One more line</label>
-  </div>
+  ${VATBOX}
 
   <div class="lower">
    <div class="lower-l">
@@ -1199,8 +1357,8 @@ function quoteHtml(q,l,c){
         <td class="v" id="o-export"></td><td class="u">${QT.usdYear}</td></tr>`:''}
     <tr><td>${QT.saved}</td><td class="v" id="o-year"></td><td class="u">${QT.usdYear}</td></tr>
     <tr><td>${QT.savedMonth}</td><td class="v" id="o-mon"></td><td class="u">${QT.usdMonth}</td></tr>
-    <!-- their sheet works payback in months, so the unit cell reads ខែ -->
-    <tr><td>${QT.payback}</td><td class="v" id="o-pay"></td><td class="u">${QT.months}</td></tr>
+    <!-- years since 25 Dec 2026 -->
+    <tr><td>${QT.payback}</td><td class="v" id="o-pay"></td><td class="u">${QT.years}</td></tr>
     </table>
    </div>
    <div class="fn"><b>${QT.note}</b><br>${QT.f1}<br>${QT.f2}<br>${QT.f3}<br>${QT.f4}</div>
@@ -1249,7 +1407,7 @@ function quoteHtml(q,l,c){
     </div>
   </div>
   <div class="pg">${QT.page} 2/2</div>
-</div>
+</div>`}
 ${recalc}
 </body></html>`;
 }

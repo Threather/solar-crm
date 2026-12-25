@@ -26,9 +26,9 @@ const refWho=l=>l.lead_channel==='Third_Party'?(l.agent_name||l.referrer_name||'
    how many, the package, the latest price and date, the range, the one in use */
 function quotCells(l){
   const qs=l.quots||[]; if(!qs.length)return ['','','','','','',''];
-  const ps=qs.map(q=>Number(q.price_usd||0)), use=qs.find(q=>qUse(q,l));
-  return [qs.length,qPack(use||qs[0]),qs[0].price_usd,localDay(qs[0].released_date||qs[0].created_at),
-    Math.min(...ps),Math.max(...ps),use?use.price_usd:''];
+  const A=quotNums(l,qs);
+  return [qs.length,qPack(A.main),A.latest,localDay(qs[0].released_date||qs[0].created_at),
+    A.min,A.max,A.used??''];
 }
 function exportLeads(){
   /* an export must not hand back what the screen withholds, so marketing gets
@@ -94,11 +94,11 @@ function exportLeads(){
     'Created by','Created','Latest remark date','Latest remark'],rows);
 }
 function exportQuots(){
-  downloadCSV('quotations',['Ref ID','Customer','Address','Commune','District','Province','System type','Ampere & phase',
+  downloadCSV('quotations',['Ref ID','Customer','Type','Address','Commune','District','Province','System type','Ampere & phase',
     'Roof type','Panel brand','Panel watt','Panel pcs','Panel kWp',
     'Inverter brand','Inverter kW each','Inverter pcs','Inverter total kW',
     'Battery brand','Battery kWh','Price (USD)','Released','By'],
-    filteredQuots().map(q=>[q.leads?.ref_id,q.leads?.customer_name,q.leads?.site_address,q.leads?.commune,q.leads?.district,q.leads?.province||q.leads?.city_province,q.system_type,q.ampere_phase,
+    filteredQuots().map(q=>[q.leads?.ref_id,q.leads?.customer_name,qTypeName(q),q.leads?.site_address,q.leads?.commune,q.leads?.district,q.leads?.province||q.leads?.city_province,q.system_type,q.ampere_phase,
       q.roof_type,q.panel_brand,q.panel_watt,q.panel_pcs,q.panel_kwp,
       q.inverter_brand,q.inverter_kw,q.inverter_pcs,q.inverter_kw_total,
       q.battery_brand,q.battery_kwh,
@@ -1151,6 +1151,7 @@ async function renderQuots(){
    sales can tick, 50 to a page */
 let QCF={}, QPAGE=0;
 const QCOL={
+  type:['Type',q=>qTypeName(q)],
   prov:['Province',q=>q.leads?.province||q.leads?.city_province||'—'],
   dist:['District',q=>q.leads?.district||'—'],
   comm:['Commune',q=>q.leads?.commune||'—'],
@@ -1202,9 +1203,10 @@ function drawQuots(){
     q.battery_kwh||q.battery_brand?`${esc(q.battery_kwh||'')}${q.battery_kwh?' kWh ':''}${esc(q.battery_brand||'')}`:'']
     .map(x=>x.trim()).filter(Boolean).map(x=>`<div>${x}</div>`).join('')||dash;
   $('quotwrap').innerHTML=chips+`<table class="qlog"><thead><tr>
-      <th>Customer</th>${qHead('prov')}${qHead('dist')}${qHead('comm')}${qHead('sys')}<th>Package</th><th class="num">Price</th>${qHead('rel')}${qHead('by')}<th>Quotation</th>
+      <th>Customer</th>${qHead('type')}${qHead('prov')}${qHead('dist')}${qHead('comm')}${qHead('sys')}<th>Package</th><th class="num">Price</th>${qHead('rel')}${qHead('by')}<th>Quotation</th>
     </tr></thead><tbody>`+page.map(q=>`
       <tr><td class="qcust"><b>${esc(q.leads?.customer_name||'?')}</b><span class="days refid">${esc(q.leads?.ref_id||'')}</span></td>
+      <td class="qtype">${esc(qTypeName(q))}</td>
       <td class="qplace">${esc(q.leads?.province||q.leads?.city_province||'')||dash}</td>
       <td class="qplace">${esc(q.leads?.district||'')||dash}</td>
       <td class="qplace">${esc(q.leads?.commune||'')||dash}</td>

@@ -1681,3 +1681,26 @@ table.qlog .hf-btn{gap:3px}
 .plancheck{color:#9a6200;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
 /* a message has to be readable over a pop-up */
 .toast,#toast{z-index:1100}
+
+/* ---- 25 Dec 2026: customer buttons, quotation kinds, closed balance ---- */
+.workhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.workhead h4{margin:0}
+.exsw{display:inline-flex;background:var(--sunk);border-radius:var(--r-sm);padding:3px;gap:2px}
+.exsw button{padding:6px 12px;font-size:12.5px;font-weight:600;color:var(--ink-soft);background:transparent;border-radius:6px}
+.exsw button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(26,23,20,.14)}
+.exsw button:disabled{cursor:default}
+.quotbar{flex-wrap:wrap}
+.quotbar select{width:100%}
+.qkind{display:inline-block;margin-right:4px;padding:2px 8px;border-radius:999px;font-size:var(--t-cap);font-weight:600;background:var(--sunk);color:var(--ink-2);vertical-align:2px}
+.qkind-eac{background:#dce6e9;color:#3d6376}
+.qkind-component{background:#f5e7c4;color:#7d6015}
+.closedline{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;padding:10px 12px;border-radius:var(--r-sm);background:var(--sunk);font-size:13px}
+.closesum{display:flex;justify-content:space-between;align-items:baseline;padding:10px 12px;border-radius:var(--r-sm);background:var(--sunk);font-size:13px}
+.closesum b{font-family:'Source Serif 4',Georgia,serif;font-size:20px}
+.loanoff .btn-line,.loanoff .btn-mini{white-space:nowrap}
+table.qlog td.qtype{max-width:100px;font-size:12px}
+@media(max-width:680px){.exsw{width:100%}.exsw button{flex:1}.quotbar>div,.quotbar>button{flex:1 1 100%}}
+table.qlog th,table.qlog td{padding-left:6px;padding-right:6px}
+table.qlog td.qpkg{min-width:140px}
+table.qlog td.qcust{min-width:110px;max-width:130px}
+table.qlog td.qtype{max-width:86px}

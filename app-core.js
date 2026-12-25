@@ -178,6 +178,8 @@ const AUTO_NOTES=[
   /^Lead created$/i,
   /^Quotation (released|deleted):/i,
   /^Lead specification and sale value set from the .* quotation$/i,
+  /^Sale value set to .* quotation$/i,
+  /^(Balance closed|Balance opened again|Loan marked paid off|Loan paid off undone)/i,
   /^Expansion of .* for the same customer$/i,
   /^A new deal was opened for this customer$/i,
   /^Assigned to /i,
@@ -308,7 +310,10 @@ const asPicList=()=>AS_PICS.length?AS_PICS:STAFF.filter(s=>s.is_active).map(s=>s
    the work. A service-only deal has no BOQ, so it never sits in the BOQ
    reminder, and it only joins the EDC and installation lists it bought. */
 const DEAL_SERVICES=['EDC/EAC','Installation','Technical check'];
-const isService=l=>l&&l.deal_type==='service';
+/* Other (client, 25 Dec 2026) is a deal none of the names fit: sales types what
+   it is, and it takes the same ticks as Service only, so it has no BOQ either.
+   PPA behaves as a full package everywhere. */
+const isService=l=>l&&(l.deal_type==='service'||l.deal_type==='other');
 const hasPart=(l,s)=>!isService(l)||(l.deal_services||[]).includes(s);
 /* Add-on (client, 20 Nov 2026; full council): something added to a system the
    customer already has - one more battery. It is bought, ordered and installed
@@ -316,7 +321,30 @@ const hasPart=(l,s)=>!isService(l)||(l.deal_services||[]).includes(s);
    it is simply not a PROJECT on Operations. isProject is that one test. */
 const isAddon=l=>l&&l.deal_type==='addon';
 const isProject=l=>!isService(l)&&!isAddon(l);
-const dealWord=l=>isService(l)?'Service only'+((l.deal_services||[]).length?' · '+l.deal_services.join(', '):''):isAddon(l)?'Add-on':'Full package';
+/* the kind of deal, one word for the filters; dealName adds what Other is, and
+   dealWord the services bought */
+const DEAL_KINDS={full:'Full package',addon:'Add-on',ppa:'PPA',service:'Service only',other:'Other'};
+const dealKind=l=>DEAL_KINDS[l&&l.deal_type]||'Full package';
+const dealName=l=>dealKind(l)+(l&&l.deal_type==='other'&&l.deal_type_other?' · '+l.deal_type_other:'');
+const dealWord=l=>dealName(l)+(isService(l)&&(l.deal_services||[]).length?' · '+l.deal_services.join(', '):'');
+/* New or Existing Customer (client, 25 Dec 2026): what was pressed on the lead;
+   never pressed, a deal linked to an earlier one is an existing customer */
+const isExisting=l=>l.existing_customer==null?!!l.parent_lead_id:!!l.existing_customer;
+/* ---- three kinds of quotation (client, 25 Dec 2026) ----
+   General is the full system; EAC Application and Component & Material are
+   priced on their own. Kinds add up, options of one kind do not: each kind
+   counts the one in use, else its latest. quotPicks is the only reader. */
+const QUOTE_TYPES=[['general','General'],['eac','EAC Application'],['component','Component & Material']];
+const QUOTE_COL={general:'chosen_quotation_id',eac:'chosen_eac_id',component:'chosen_component_id'};
+const qType=q=>(q&&q.quote_type)||'general';
+const qTypeName=q=>(QUOTE_TYPES.find(t=>t[0]===qType(q))||QUOTE_TYPES[0])[1];
+const qNewest=qs=>qs.reduce((a,q)=>!a||String(q.created_at||'')>String(a.created_at||'')?q:a,null);
+const quotLatest=qs=>QUOTE_TYPES.map(([t])=>qNewest((qs||[]).filter(q=>qType(q)===t))).filter(Boolean);
+const quotPicks=(l,qs)=>quotLatest(qs).map(n=>(qs||[]).find(q=>q.id===(l||{})[QUOTE_COL[qType(n)]])||n);
+const quotSum=qs=>Math.round(qs.reduce((a,q)=>a+Number(q.price_usd||0),0)*100)/100;
+/* the balance admin closed on a deal (25 Dec 2026): money that will not come.
+   Never more than is owed, so a late payment or an undo cannot double it. */
+const closedNow=(f,left)=>Math.min(Number((f&&f.closed_usd)||0),Math.max(0,left));
 const CONTRACT_STATUS=['Not signed','Pending','Signed'];
 let ACCOUNT_TYPES=['SWN','SWT'];
 const BOQ_STATUS=['Pending','Done'];
