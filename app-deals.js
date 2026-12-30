@@ -87,7 +87,7 @@ function redrawDeal(id){
 const dDate=(l,k)=>`<input type="date" value="${l[k]||''}" onchange="saveDeal('${l.id}','${k}',this.value,this)">`;
 const dText=(l,k,w)=>`<input style="min-width:${w||140}px" value="${esc(l[k]||'')}" onchange="saveDeal('${l.id}','${k}',this.value,this)">`;
 const dSel=(l,k,arr,w)=>`<select style="min-width:${w||120}px" onchange="saveDeal('${l.id}','${k}',this.value,this)">${optList(arr,l[k])}</select>`;
-const dNum=(l,k,int,w)=>numBox('dn-'+k+'-'+l.id,l[k],{attrs:`style="min-width:${w||70}px;width:${w||70}px" onchange="saveDeal('${l.id}','${k}',this.value,this)"`},int);
+const dNum=(l,k,int,w)=>numBox('dn-'+k+'-'+l.id,l[k],{money:k==='edc_fee_usd',attrs:`style="min-width:${w||70}px;width:${w||70}px" onchange="saveDeal('${l.id}','${k}',this.value,this)"`},int);
 /* an EDC step that belongs to the other size band is not a blank to fill */
 const dEdc=(l,k)=>{
   const f=edcFields(l);

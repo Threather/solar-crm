@@ -11,12 +11,14 @@ async function openLead(id){
   if(error||!l){toast('Could not open lead');return;}
   /* a customer's other deals, so neither end of an expansion looks like a
      duplicate lead somebody forgot to close */
-  const [{data:parent},{data:children}]=await Promise.all([
+  const [{data:parent},{data:children},{data:qtot}]=await Promise.all([
     l.parent_lead_id
       ? sb.from('leads').select('id,ref_id,customer_name,stage_entered_at').eq('id',l.parent_lead_id).maybeSingle()
       : Promise.resolve({data:null}),
-    sb.from('leads').select('id,ref_id,stage_code').eq('parent_lead_id',id).eq('is_deleted',false)
+    sb.from('leads').select('id,ref_id,stage_code').eq('parent_lead_id',id).eq('is_deleted',false),
+    (quots||[]).length?sb.from('quotation_docs').select('quotation_id,total_usd,updated_at').eq('label','A').in('quotation_id',quots.map(q=>q.id)):Promise.resolve({data:[]})
   ]);
+  (quots||[]).forEach(q=>delete QNET[q.id]);Object.assign(QNET,qnetMap(qtot));LEADACTS=acts||[];
   /* sales may not be able to read the first deal: its ref and won date come
      from the database's own lookup */
   let first=parent;
@@ -113,7 +115,7 @@ async function openLead(id){
         <div><label>Stage</label><select id="d-stage">${stgOpts}</select>${wonWaiting(l)?`<div class="waitline">Waiting for admin approval</div>`:''}</div>
         <div><label>Next follow-up</label><input id="d-follow" type="date" value="${l.next_follow_up||''}"></div>
         ${canMoney?`<div id="d-salewrap" style="display:${(l.stage_code===WON||fin?.final_sale_usd!=null)?'block':'none'}">
-          <label>Final sale value (USD)</label>${numBox('d-sale',fin?.final_sale_usd)}</div>`:''}
+          <label>Final sale value (USD)</label>${numBox('d-sale',fin?.final_sale_usd,{money:1})}</div>`:''}
         ${canMoney&&fin?.loan_from?`<div><label>Loan</label><div class="loanline ${fin.loan_paid_on?'paid':''}">${fin.loan_from==='Han'?'Han personal loan · '+(fin.loan_paid_on?'paid off '+esc(fmtDate(fin.loan_paid_on)):'running'):'Han company loan · '+(fin.loan_paid_on?'paid in full '+esc(fmtDate(fin.loan_paid_on)):'still paying')}</div></div>`:''}
 
         ${seeEng?`<div><label>Deal type</label><select id="d-dtype" onchange="dDealType()" ${canEng?'':'disabled'}>
@@ -189,7 +191,7 @@ async function openLead(id){
         <div><label>District</label><select id="d-district" onchange="dDist()" ${canCustomer?'':'disabled'}>${optList(Object.keys(GEO[PV]||{}),l.district)}</select></div>
         <div><label>Commune</label><select id="d-commune" ${canCustomer?'':'disabled'}>${optList(((GEO[PV]||{})[l.district])||[],l.commune)}</select></div>
         <div><label>Type of site</label><input id="d-sitetype" value="${esc(l.site_type||'')}" ${canCustomer?'':'disabled'}></div>
-        <div><label>Monthly bill (USD)</label>${numBox('d-bill',l.monthly_bill_usd,{attrs:canCustomer?'':'disabled'})}</div>
+        <div><label>Monthly bill (USD)</label>${numBox('d-bill',l.monthly_bill_usd,{money:1,attrs:canCustomer?'':'disabled'})}</div>
       </div>
     </div>`;
   const custFirst=ME.role==='marketing';
@@ -220,7 +222,7 @@ async function openLead(id){
 
       ${canQuote?`<div class="quotbar">
         <div><label>Quotation type</label><select id="q-type">${QUOTE_TYPES.map(([k,w])=>`<option value="${k}">${esc(w)}</option>`).join('')}</select></div>
-        <div><label>Price (USD)</label>${numBox('q-price','',{attrs:'placeholder="Price for this option"'})}</div>
+        <div><label>Price (USD)</label>${numBox('q-price','',{money:1,attrs:'placeholder="Price for this option"'})}</div>
         <button class="btn-sun" onclick="addQuot('${l.id}')" title="Saves the specification above as a quotation, priced">Save as quotation</button>
       </div>`:''}
 
@@ -307,7 +309,7 @@ async function openLead(id){
      listens to the whole box rather than each field restating it */
   const eng=$('lead-modal').querySelector('.sec-eng');
   if(eng){eng.addEventListener('change',dKit);dKit();}
-  markLockable();setLock(true);qdocsFill();
+  markLockable();setLock(true);qdocsFill();discCheck();
 }
 /* everything openLead left enabled is what Edit unlocks and Lock puts back */
 function markLockable(){
@@ -567,6 +569,7 @@ async function softDelete(id){
   toast('Lead deleted');closeLead();go('leads');
 }
 async function logActivity(leadId,type,from,to,note,noteDate){
+  if(note&&PLANLEAD&&PLANLEAD.id===leadId)LEADACTS=[{note,created_at:new Date().toISOString()},...LEADACTS];
   await sb.from('lead_activities').insert({lead_id:leadId,actor_id:ME.id,activity_type:type,
     from_stage:from,to_stage:to,note,note_date:note?(noteDate||localDay(new Date())):null});
 }
@@ -665,7 +668,7 @@ function quotInUse(q,l,fin){
   /* only General was ever chosen by its price, before the column existed */
   if(qType(q)!=='general')return false;
   if(!fin||fin.final_sale_usd==null)return false;
-  if(Number(fin.final_sale_usd)!==Number(q.price_usd))return false;
+  if(![Number(q.price_usd),qNet(q)].includes(Number(fin.final_sale_usd)))return false;
   /* the brands too: a matching price on a different inverter is not the one
      the lead follows (Veng Sreng Seak, 26 Oct 2026) */
   const same=(a,b)=>!a||String(a).trim().toLowerCase()===String(b||'').trim().toLowerCase();
@@ -673,7 +676,7 @@ function quotInUse(q,l,fin){
     &&same(q.inverter_brand,l.inverter_brand)&&same(q.battery_brand,l.battery_brand);
 }
 function quotCard(q,leadId,canUse,inUse,canDelete){
-  return `<div class="qcard${inUse?' qcard-on':''}" data-q="${q.id}"><span class="qkind qkind-${qType(q)}">${esc(qTypeName(q))}</span> <b>${fmtMoney(q.price_usd)}</b> · ${esc(q.system_type||'—')} · ${q.panel_pcs??'—'} pcs ${esc(q.panel_brand||'')} · inv ${q.inverter_pcs??'—'} × ${q.inverter_kw??'—'}kW ${esc(q.inverter_brand||'')} · batt ${esc(q.battery_kwh||'—')} ${esc(q.battery_brand||'')}
+  return `<div class="qcard${inUse?' qcard-on':''}" data-q="${q.id}"><span class="qkind qkind-${qType(q)}">${esc(qTypeName(q))}</span> <b>${fmtMoney(qNet(q))}</b>${qNet(q)<Number(q.price_usd)?` after discount (was ${fmtMoney(q.price_usd)})`:''} · ${esc(q.system_type||'—')} · ${q.panel_pcs??'—'} pcs ${esc(q.panel_brand||'')} · inv ${q.inverter_pcs??'—'} × ${q.inverter_kw??'—'}kW ${esc(q.inverter_brand||'')} · batt ${esc(q.battery_kwh||'—')} ${esc(q.battery_brand||'')}
     <span class="days">${esc(q.ampere_phase||'')} · released ${fmtDate(q.released_date||q.created_at)} by ${esc(staffName(q.provided_by))}</span>
     ${inUse?'<span class="qtag">In use</span>':''}
     <div class="acts">
@@ -794,18 +797,19 @@ async function delQuot(quotId,leadId){
 async function useQuot(quotId,leadId,copyPrice,copyLabel){
   const q0=(LEADQUOTS||[]).find(x=>x.id===quotId);
   if(!q0){toast('Could not find that quotation');return;}
-  const q=copyPrice!=null?{...q0,price_usd:copyPrice}:q0;
+  const q=copyPrice!=null?{...q0,price_usd:copyPrice,_net:copyPrice}:q0;
+  const net=qNet(q),off=net<Number(q.price_usd)?' (after discount, was '+fmtMoney(q.price_usd)+')':'';
   /* one of each kind can be in use, and the sale value is their sum. Only
      General carries the system; the other two change the price alone. */
   const type=qType(q),general=type==='general';
   const lead=PLANLEAD&&PLANLEAD.id===leadId?PLANLEAD:{};
   const others=(LEADQUOTS||[]).filter(x=>qType(x)!==type&&quotInUse(x,lead,LEADFIN));
   const sale=quotSum([q,...others]),name=qTypeName(q);
-  const sum=[...others,q].map(x=>qTypeName(x)+' '+fmtMoney(x.price_usd)).join(' + ')+(others.length?' = '+fmtMoney(sale):'');
+  const sum=[...others,q].map(x=>qTypeName(x)+' '+fmtMoney(qNet(x))).join(' + ')+(others.length?' = '+fmtMoney(sale):'');
   const was=LEADFIN&&LEADFIN.final_sale_usd!=null&&Number(LEADFIN.final_sale_usd)!==sale?' (now '+fmtMoney(LEADFIN.final_sale_usd)+')':'';
-  if(!confirm((general?'Use the '+fmtMoney(q.price_usd)+(copyLabel?' copy '+copyLabel:'')+' option as this lead\'s specification?\n\n'
+  if(!confirm((general?'Use the '+fmtMoney(net)+off+(copyLabel?' copy '+copyLabel:'')+' option as this lead\'s specification?\n\n'
       +'EDC, installation and the export all read the lead, so they will follow this one.\n'
-      :'Use the '+fmtMoney(q.price_usd)+' '+name+' quotation?\n\nThe lead\'s system does not change.\n')
+      :'Use the '+fmtMoney(net)+off+' '+name+' quotation?\n\nThe lead\'s system does not change.\n')
     +'The final sale value is set to '+fmtMoney(sale)+was+', and stays editable.'+(others.length?'\n\n'+sum:'')))return;
   /* a General option followed only by its price is written down now, or the new
      total would no longer match it */
@@ -827,8 +831,7 @@ async function useQuot(quotId,leadId,copyPrice,copyLabel){
     {onConflict:'lead_id'});
   if(fe)console.error(fe);
   await logActivity(leadId,'edit',null,null,
-    general?'Lead specification and sale value set from the '+fmtMoney(q.price_usd)+(copyLabel?' copy '+copyLabel:' quotation')
-      :'Sale value set to '+fmtMoney(sale)+' with the '+fmtMoney(q.price_usd)+' '+name+' quotation');
+    'Sale value set to '+fmtMoney(sale)+(general?' and the lead specification set':'')+' from the '+fmtMoney(net)+' '+name+(copyLabel?' copy '+copyLabel:' quotation'));
   toast(fe?'Quotation set, but the sale value did not save':general?'This lead now follows that option':name+' is in use');
   if(!fe)LEADFIN={...LEADFIN,final_sale_usd:sale};
   if(PLANLEAD&&PLANLEAD.id===leadId){Object.assign(PLANLEAD,keep,{[QUOTE_COL[type]]:q0.id});planAfterQuote();}
@@ -851,14 +854,7 @@ async function useQuot(quotId,leadId,copyPrice,copyLabel){
   /* the sale value follows the option, and its box appears whether or not the
      stage has reached Close Won */
   if(!fe){
-    put('d-sale',sale);
-    const wrap=$('d-salewrap');if(wrap)wrap.style.display='block';
-    const facts=document.querySelector('.leadbar .facts');
-    if(facts){
-      const spans=[...facts.querySelectorAll('span')];
-      const cell=spans.find(x=>/latest quote|^using/i.test(x.textContent.trim()));
-      if(cell)cell.innerHTML='using <b>'+esc(fmtMoney(sale))+'</b>';
-    }
+    showSale(sale);
   }
 
   /* one card of each kind carries the marker, so the others get their button back */
@@ -869,6 +865,80 @@ async function useQuot(quotId,leadId,copyPrice,copyLabel){
     card.outerHTML=quotCard(other,leadId,true,other.id===q.id||others.some(x=>x.id===other.id),true);
   });
   qdocsFill();
+}
+
+/* the sale value on screen, without re-opening the lead */
+function showSale(sale){
+  const e=$('d-sale');if(e){e.value=sale;if(e.dataset.orig!==undefined)e.dataset.orig=e.value;}
+  const wrap=$('d-salewrap');if(wrap)wrap.style.display='block';
+  const cell=[...document.querySelectorAll('.leadbar .facts span')].find(x=>/latest quote|^using/i.test(x.textContent.trim()));
+  if(cell)cell.innerHTML='using <b>'+esc(fmtMoney(sale))+'</b>';
+}
+/* a sheet saved with a new total: the card shows it, and the sale value is
+   asked about if the lead follows that quotation */
+function quotTotalSaved(qid,total){
+  if(total>0)QNET[qid]=total;
+  const q=(LEADQUOTS||[]).find(x=>x.id===qid),card=document.querySelector('.qcard[data-q="'+qid+'"]');
+  if(q&&card){card.outerHTML=quotCard(q,q.lead_id,!!card.querySelector('.qdel'),card.classList.contains('qcard-on'),!!card.querySelector('.qdel'));qdocsFill();}
+  if(q&&$('lead-overlay').classList.contains('open'))discCheck();
+}
+/* The discount changed on a quotation the lead already follows (Kevin,
+   30 Dec 2026). The history holds the last total somebody agreed to - Use this
+   one, Change or Keep write it - so the question comes back every time the
+   deal is opened until it is answered, for whoever opens it, and not again
+   until the total moves. A sale value typed by hand never raises it. */
+let LEADACTS=[];
+function discAgreed(){
+  const num=s=>Number(String(s).replace(/,/g,'').replace(/\.$/,''));
+  for(const a of LEADACTS.slice().sort((x,y)=>String(y.created_at||'').localeCompare(String(x.created_at||'')))){
+    const n=String(a.note||'');
+    const m=n.match(/^Sale value kept at .* now \$([\d,.]+)/)||n.match(/^Sale value set to \$([\d,.]+)/)
+      ||n.match(/^Lead specification and sale value set from the \$([\d,.]+) quotation$/);
+    if(m)return num(m[1]);
+    /* an old saved copy (B, C...) set the value: its total is not the sheet's */
+    if(/^Lead specification and sale value set from .* copy /.test(n))return null;
+  }
+  return null;
+}
+function discCheck(){
+  const l=PLANLEAD;if(!l||ME.viewer||$('discask')||LEADFIN.final_sale_usd==null)return;
+  if(!(['admin','manager'].includes(ME.role)||(ME.role==='sales'&&l.assigned_to===ME.id)))return;
+  const used=(LEADQUOTS||[]).filter(q=>l[QUOTE_COL[qType(q)]]===q.id);if(!used.length)return;
+  const now=quotSum(used),sale=Number(LEADFIN.final_sale_usd),agreed=discAgreed();
+  if(agreed==null||Math.abs(agreed-now)<0.05||Math.abs(sale-now)<0.05)return;
+  const box=document.createElement('div');box.className='planback';box.id='discask';
+  box.innerHTML=`<div class="planbox" role="alertdialog" aria-modal="true" aria-label="The quotation total changed">
+    <h3>The quotation total changed</h3><div class="sub">${esc(l.customer_name||'')} · ${esc(l.ref_id||'')}</div>
+    <div class="closesum"><span>Quotation in use</span><b>${fmtMoney(now)}</b></div>
+    <div class="closesum" style="margin-top:8px"><span>Sale value</span><b>${fmtMoney(sale)}</b></div>
+    <div class="planfoot"><button type="button" class="btn-line" id="disc-keep">Keep ${fmtMoney(sale)}</button><button type="button" class="btn-sun" id="disc-set">Change to ${fmtMoney(now)}</button></div></div>`;
+  document.body.appendChild(box);
+  /* no way out but the two answers: Escape must not close the lead behind it */
+  const key=e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();}};
+  document.addEventListener('keydown',key,true);
+  const close=()=>{document.removeEventListener('keydown',key,true);box.remove();};
+  $('disc-keep').onclick=async()=>{close();await logActivity(l.id,'edit',null,null,'Sale value kept at '+fmtMoney(sale)+', quotation is now '+fmtMoney(now));toast('Sale value kept at '+fmtMoney(sale));};
+  $('disc-set').onclick=async()=>{
+    $('disc-set').disabled=$('disc-keep').disabled=true;
+    const {error}=await sb.from('lead_financials').upsert({lead_id:l.id,final_sale_usd:now,updated_by:ME.id,updated_at:new Date().toISOString()},{onConflict:'lead_id'});
+    if(error){$('disc-set').disabled=$('disc-keep').disabled=false;toast('Could not change it. '+why(error));return;}
+    LEADFIN={...LEADFIN,final_sale_usd:now};showSale(now);close();
+    await logActivity(l.id,'edit',null,null,'Sale value set to '+fmtMoney(now)+', following the quotation');
+    toast('Sale value changed to '+fmtMoney(now)+(await contractFollow(l.id,sale,now)?'. The contract in Finance follows.':l.stage_code===WON&&ME.role!=='admin'?'. Ask admin to check the contract in Finance.':''));
+  };
+  $('disc-set').focus();
+}
+/* Finance keeps its own contract total. It follows only when it was exactly
+   the old sale value plus the additions - a contract signed at another figure
+   is left alone - and only admin may write it. */
+async function contractFollow(id,was,now){
+  if(ME.role!=='admin')return false;
+  const {data:f}=await sb.from('lead_finance').select('contract_total_usd,contract_extra_usd').eq('lead_id',id).maybeSingle();
+  if(!f||f.contract_total_usd==null)return false;
+  const extra=Number(f.contract_extra_usd||0);
+  if(Math.abs(Number(f.contract_total_usd)-was-extra)>0.005)return false;
+  const {error}=await sb.from('lead_finance').update({contract_total_usd:planCents(now+extra),updated_by:ME.id,updated_at:new Date().toISOString()}).eq('lead_id',id);
+  if(error)console.error(error);return !error;
 }
 
 /* Service only shows the service ticks and hides BOQ, which it does not have */
@@ -976,7 +1046,7 @@ async function planAsk(cur){
       <input type="date" class="plan-on" aria-label="Date" value="${esc(x&&x.on||'')}">
       <select class="plan-pct" aria-label="Percent of the quotation" ${base?'':'disabled'}>${planPctOpts(usd,base)}</select>
       <input id="plan-usd-${k}" type="text" inputmode="decimal" class="plan-usd" aria-label="Amount in USD" placeholder="0" value="${usd||''}"
-        oninput="if(this.value.includes(','))this.value=this.value.replace(/,/g,'');numIn(this,false)">
+        oninput="numIn(this,false,true)">
       <button type="button" class="plan-del" aria-label="Remove this payment" title="Remove">×</button>
     </div>`;};
     const box=document.createElement('div');
@@ -1035,15 +1105,16 @@ async function planAsk(cur){
     rows()[0].querySelector('.plan-on').focus();
   });
 }
-/* Close Won: BOQ release and its date, both required */
+/* Close Won: BOQ release and its date, both required. Only the one that is
+   missing is asked for (client, 30 Dec 2026). */
 function boqAsk(s,d){
   return new Promise(done=>{
     const box=document.createElement('div');
     box.className='planback';
     box.innerHTML=`<div class="planbox" role="dialog" aria-label="BOQ">
-      <h3>BOQ for this deal</h3>
-      <div class="grid2"><div><label>BOQ release</label><select id="boqa-s">${optList(BOQ_STATUS,s||'')}</select></div>
-      <div><label>BOQ date</label><input id="boqa-d" type="date" value="${esc(d||'')}"></div></div>
+      <h3>${s&&!d?'BOQ date is missing':d&&!s?'BOQ release is missing':'BOQ for this deal'}</h3>
+      <div class="${s||d?'':'grid2'}"><div${s?' style="display:none"':''}><label>BOQ release</label><select id="boqa-s">${optList(BOQ_STATUS,s||'')}</select></div>
+      <div${d?' style="display:none"':''}><label>BOQ date</label><input id="boqa-d" type="date" value="${esc(d||'')}"></div></div>
       <div class="planfoot"><button type="button" class="btn-line" id="boqa-x">Cancel</button><button type="button" class="btn-sun" id="boqa-ok">Save</button></div></div>`;
     document.body.appendChild(box);
     const close=planEsc(box,done);
@@ -1052,6 +1123,6 @@ function boqAsk(s,d){
       if(!v){$('boqa-s').focus();toast('Pick the BOQ release');return;}
       if(!dt){$('boqa-d').focus();toast('Pick the BOQ date');return;}
       close({s:v,d:dt});};
-    $('boqa-s').focus();
+    $(s?'boqa-d':'boqa-s').focus();
   });
 }

@@ -69,7 +69,9 @@ async function renderIncentive(){
   if(!['admin','manager'].includes(ME.role)&&!finMgr()){
     $('main').innerHTML=blank('Incentive is admin and manager only','Ask an admin if you need the figures.');return;}
   $('main').innerHTML=SKEL;$('main').style.maxWidth='none';
+  const here=stillHere();
   await incLoadSettings();
+  if(!here())return;
   if(INCTAB==='agent')return renderAgentIncentive();
   if(!INCMONTH)INCMONTH=monthStart();
   const admin=ME.role==='admin';
@@ -78,6 +80,7 @@ async function renderIncentive(){
     sb.from('profiles').select('*').order('full_name'),
     rowsOf(()=>sb.from('lead_payments').select('id,lead_id,amount_usd,paid_on,count_month').order('id')),
     sb.from('incentive_locks').select('month,data,locked_by,locked_at')]);
+  if(!here())return;
   /* a locked month is read back exactly as it was saved (client, 10 Dec
      2026): later changes to probation, tiers or payments cannot move it */
   INCLOCKS={};(lockR&&lockR.data||[]).forEach(r=>{INCLOCKS[String(r.month).slice(0,7)]=r;});
@@ -227,8 +230,8 @@ function incSettingsHtml(admin){
     <div class="tablewrap"><table class="table-compact inctable" style="max-width:640px"><thead><tr>
       <th>Tier</th><th>Monthly collection from</th><th>Pool</th><th>Pool is % of collection</th>${admin?'<th></th>':''}</tr></thead><tbody>`
     +INCSET.tiers.map((t,i)=>`<tr><td><input ${dis} value="${esc(t.name)}" onchange="INCSET.tiers[${i}].name=this.value"></td>
-      <td>${numBox('inct-min-'+i,t.min,{then:`INCSET.tiers[${i}].min=Number(normNum(this.value)||0)`,attrs:dis})}</td>
-      <td>${numBox('inct-pool-'+i,t.pool,{then:`INCSET.tiers[${i}].pool=Number(normNum(this.value)||0)`,attrs:dis})}</td>
+      <td>${numBox('inct-min-'+i,t.min,{money:1,then:`INCSET.tiers[${i}].min=Number(normNum(this.value)||0)`,attrs:dis})}</td>
+      <td>${numBox('inct-pool-'+i,t.pool,{money:1,then:`INCSET.tiers[${i}].pool=Number(normNum(this.value)||0)`,attrs:dis})}</td>
       <td><input type="checkbox" ${dis} ${t.pct?'checked':''} onchange="INCSET.tiers[${i}].pct=this.checked"></td>
       ${admin?`<td><button class="btn-line" onclick="INCSET.tiers.splice(${i},1);renderIncentive.keep=1;incRedrawSettings()">×</button></td>`:''}</tr>`).join('')
     +`</tbody></table></div>
@@ -273,7 +276,9 @@ async function renderAgentIncentive(){
   const admin=ME.role==='admin';
   if(!AGTO)AGTO=localDay(new Date(new Date().getFullYear(),new Date().getMonth(),0));
   if(!AGFROM)AGFROM=monthAdd(AGTO.slice(0,8)+'01',-10);
+  const here=stillHere();
   const [leads,adR]=await Promise.all([fetchLeads(q=>q),sb.from('agent_details').select('*')]);
+  if(!here())return;
   const AD={};(adR.data||[]).forEach(x=>AD[x.name]=x);
   const inDates=leads.filter(l=>l.stage_code===WON&&l.stage_entered_at&&agentOf(l))
     .filter(l=>{const d=localDay(l.stage_entered_at);return d>=AGFROM&&d<=AGTO;})

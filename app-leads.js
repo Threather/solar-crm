@@ -27,13 +27,16 @@ async function renderLeads(scope){
     if(canSeeMoney())fetchAll(B.fins).catch(()=>{});
     fetchAll(B.rem).catch(()=>{});fetchAll(B.qs).catch(()=>{});
   }
-  LEADS=await fetchLeads(q=>{
+  const here=stillHere();
+  const got=await fetchLeads(q=>{
     if(ME.role==='sales')return q.eq('assigned_to',ME.id);
     if(ME.role==='site_engineer')return q.eq('site_engineer_id',ME.id);
     /* marketing is left to RLS, which since 17 Aug 2026 gives them the leads
        they created and nothing else */
     return q;
   });
+  if(!here())return;
+  LEADS=got;
   /* sale values come from their own table, and only for roles the database
      lets read it — for anyone else they simply stay undefined */
   const ids=LEADS.map(l=>l.id);
@@ -44,8 +47,10 @@ async function renderLeads(scope){
     canSeeMoney()?soft(byLeadIds(B.fins,ids)):[],
     soft(byLeadIds(B.rem,ids)),
     soft(byLeadIds(B.qs,ids)),
-    mktOnly()?null:loadFirstDeals()
+    mktOnly()?null:loadFirstDeals(),
+    canSeeMoney()?loadQNet():null
   ]):[[],[],[]];
+  if(!here())return;
   if(canSeeMoney()&&LEADS.length){
     const byId=Object.fromEntries(fins.map(f=>[f.lead_id,f.final_sale_usd]));
     const planById=Object.fromEntries(fins.map(f=>[f.lead_id,f.payment_plan]));
@@ -66,12 +71,10 @@ async function renderLeads(scope){
     LEADS.forEach(l=>{l.quots=qby[l.id]||[];l.last_quot=l.quots[0]||null;});
     /* the payable total after discount on each Negotiation lead's quotation,
        so a plan can be checked against it (18 Dec 2026) */
-    if(canSeeMoney()){const qids=LEADS.filter(l=>l.stage_code==='agreement_signoff'&&l.payment_plan&&l.quots.length).flatMap(l=>planQs(l).map(q=>q.id));
-      if(qids.length){const {data:docs}=await sb.from('quotation_docs').select('quotation_id,total_usd,updated_at').eq('label','A').in('quotation_id',qids).order('updated_at');
-        const tot={};(docs||[]).forEach(d=>{if(Number(d.total_usd)>0)tot[d.quotation_id]=Number(d.total_usd);});
-        LEADS.forEach(l=>{if(l.quots.length)l.plan_base=planCents(planQs(l).reduce((a,q)=>a+(tot[q.id]||Number(q.price_usd||0)),0));});}}
+    if(canSeeMoney())LEADS.forEach(l=>{if(l.quots.length)l.plan_base=quotSum(planQs(l));});
     await loadQuotedLog().catch(e=>console.error(e));
   }
+  if(!here())return;
   paintLeads();
 }
 /* Marketing sees who the customer is, not where the deal has got to: no stage,
@@ -306,6 +309,8 @@ const COLSPEC={
   district:l=>l.district||'—',
   prov:l=>l.province||l.city_province||'—',
   dtype:l=>dealKind(l),
+  /* client, 30 Dec 2026 */
+  newex:l=>isExisting(l)?'Existing':'New',
   panel:l=>[l.panel_brand||'',l.panel_watt?l.panel_watt+'W':''].filter(Boolean).join(' ')||'—',
   wait:l=>{const d=daysIn(l.created_at);return d<=7?'0-7 days':d<=30?'8-30 days':d<=90?'31-90 days':'Over 90 days';}
 };
@@ -544,7 +549,7 @@ function drawTable(){
 /* the Sales Report's own look: its chips, its coloured band, its pins */
 const LEAD_GROUPS=[['contact','Contact','cust'],['source','Source','deal'],['progress','Progress','edc'],
   ['remarks','Remarks','inst'],['system','System','sys'],['addr','Address','addr'],['quots','Quotations','money']];
-const LG_OF={'first deal':'source','phone':'contact','description':'contact','deal type':'source','referred by':'source','channel':'source','stage':'progress','qualified':'progress',
+const LG_OF={'first deal':'source','phone':'contact','description':'contact','deal type':'source','new / existing':'source','referred by':'source','channel':'source','stage':'progress','qualified':'progress',
   'sale engineer':'progress','payment plan':'progress','follow-up':'progress','aging':'progress','quotation':'progress','sale value':'progress',
   'site engineer':'progress','boq':'progress','schedule':'progress','edc':'progress','close won':'progress','type':'progress',
   'lost':'progress','remarks':'remarks','remark':'remarks','revised remark':'remarks'};
@@ -566,7 +571,7 @@ const qUse=(q,l)=>typeof quotInUse==='function'&&quotInUse(q,l,{final_sale_usd:l
 function quotNums(l,qs){
   if(!qs.length)return {main:null,latest:0,min:0,max:0,used:null};
   const kinds=QUOTE_TYPES.map(([t])=>qs.filter(q=>qType(q)===t)).filter(x=>x.length);
-  const p=x=>x.map(q=>Number(q.price_usd||0)),sum=f=>planCents(kinds.reduce((a,x)=>a+f(p(x)),0));
+  const p=x=>x.map(qNet),sum=f=>planCents(kinds.reduce((a,x)=>a+f(p(x)),0));
   const used=qs.filter(q=>qUse(q,l));
   return {main:used.find(q=>qType(q)===qType(kinds[0][0]))||kinds[0][0],latest:quotSum(quotLatest(qs)),
     min:sum(x=>Math.min(...x)),max:sum(x=>Math.max(...x)),used:used.length?quotSum(used):null};
@@ -583,6 +588,7 @@ function leadGroups(rows){
       if(tr.cells[i])tr.cells[i].insertAdjacentHTML('afterend',`<td>${l?cell(l):''}</td>`);});};
   addAfter('customer',th('Description','desc'),l=>l.lead_description?esc(l.lead_description):'<span class="quiet">—</span>');
   addAfter('channel',th('Deal type','dtype'),l=>esc(dealName(l)));
+  if(LEADSCOPE!=='repeat')addAfter('deal type',th('New / Existing','newex'),l=>COLSPEC.newex(l));
   if(canSeeMoney())addAfter('stage',th('Payment plan','plan'),l=>{const v=COLSPEC.plan(l);
     return v==='Set'||v==='Check'?`${v==='Check'?'<span class="plancheck" title="Plan total differs from the quotation">Check</span> ':''}<b>${fmtMoney(l.payment_plan.reduce((a,x)=>a+Number(x.usd||0),0))}</b><span class="days">${l.payment_plan.length} payment${l.payment_plan.length===1?'':'s'}</span>`:v==='Not set'?'<span class="planover">Not set</span>':'<span class="quiet">—</span>';});
   /* the System group: what was keyed in for the customer */
@@ -660,7 +666,7 @@ function lgOpenQuots(td,id){
   const n=[...tr.cells].filter(c=>c.style.display!=='none').length;
   tr.insertAdjacentHTML('afterend',`<tr class="lgqrow"><td colspan="${n}"><table class="table-compact lgqt"><thead><tr><th>#</th><th>Date</th><th>By</th><th>Type</th><th>System</th><th>Price</th><th></th></tr></thead><tbody>`
     +[...l.quots].reverse().map((q,i)=>`<tr class="rowlink" onclick="openLead('${id}')"><td>${i+1}</td><td class="nowrap">${fmtDate(q.released_date||q.created_at)}</td>
-      <td class="nowrap">${esc(staffName(q.provided_by))}</td><td class="nowrap">${esc(qTypeName(q))}</td><td>${esc(qPack(q))}</td><td class="nowrap"><b>${fmtMoney(q.price_usd)}</b></td>
+      <td class="nowrap">${esc(staffName(q.provided_by))}</td><td class="nowrap">${esc(qTypeName(q))}</td><td>${esc(qPack(q))}</td><td class="nowrap"><b>${fmtMoney(qNet(q))}</b></td>
       <td>${qUse(q,l)?'<span class="mark mark-done">In use</span>':''}</td></tr>`).join('')+`</tbody></table></td></tr>`);
 }
 function pager(total,pages){
@@ -980,7 +986,7 @@ function renderNew(){
         <div><label>Customer name *</label><input id="f-name"></div>
         <div><label>Phone</label><input id="f-phone" placeholder="Can be added later"></div>
         <div><label>Customer type *</label><select id="f-ctype">${optList(CUSTOMER_TYPES,'Residential',false)}</select></div>
-        <div><label>Monthly electricity bill (USD)</label>${numBox('f-bill','')}</div>
+        <div><label>Monthly electricity bill (USD)</label>${numBox('f-bill','',{money:1})}</div>
         <div><label>Lead channel *</label><select id="f-chan" onchange="subChan()">${optList(Object.keys(CHANNELS),'Digital_Marketing',false)}</select></div>
         <div><label>Sub-channel *</label><select id="f-sub" onchange="subAgent()"></select></div>
         <div id="f-agentwrap" style="display:none"><label>Agent *</label><select id="f-agent">${optList(AGENTS,'')}</select></div>

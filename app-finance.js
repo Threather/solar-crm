@@ -354,17 +354,17 @@ function openFinance(id){
         <div><label>Contract status</label><select id="f-status">${optList(CONTRACT_STATUS,f.contract_status)}</select></div>
         <div><label>Date signed</label><input id="f-signed" type="date" value="${f.contract_signed_date||''}"></div>
         <div><label>Contract total (USD)</label><input id="f-total" value="${fmtMoney(finContract(r))}" disabled title="The sale value at closing, plus anything additional"></div>
-        <div><label>Interest (USD)</label>${numBox('f-int',f.interest_usd,{then:'finIntNow()',attrs:'placeholder="Only on a loan"'})}</div>
-        <div><label>VAT (USD)</label>${numBox('f-vat',f.vat_usd,{then:'finIntNow()',attrs:'placeholder="Only if charged"'})}</div>
+        <div><label>Interest (USD)</label>${numBox('f-int',f.interest_usd,{money:1,then:'finIntNow()',attrs:'placeholder="Only on a loan"'})}</div>
+        <div><label>VAT (USD)</label>${numBox('f-vat',f.vat_usd,{money:1,then:'finIntNow()',attrs:'placeholder="Only if charged"'})}</div>
         <div><label>Customer pays (USD)</label><input id="f-withint" value="${fmtMoney(finWithInterest(r))}" disabled></div>
-        <div><label>Additional (USD)</label>${numBox('f-extra',f.contract_extra_usd,{then:'finTotal()',attrs:'placeholder="Only if there is more"'})}</div>
+        <div><label>Additional (USD)</label>${numBox('f-extra',f.contract_extra_usd,{money:1,then:'finTotal()',attrs:'placeholder="Only if there is more"'})}</div>
         <div style="grid-column:2/-1"><label>What it is for</label><input id="f-extranote" value="${esc(f.contract_extra_note||'')}" placeholder="Optional"></div>
         <div><label>Type of account</label><select id="f-acct">${optList(ACCOUNT_TYPES,f.account_type)}</select></div>
         <div style="grid-column:2/-1"><label>Payment term</label><input id="f-term" value="${esc(f.payment_term||'')}" placeholder="50% deposit, 50% on completion"></div>
         <!-- who lent the money (19 Oct 2026): the database rings the bell when a loan deal reaches $0 -->
         <div><label>Payment</label><select id="f-loan" onchange="document.querySelectorAll('.f-hanbox').forEach(e=>e.style.display=this.value?'':'none')"><option value="" ${f.loan_from?'':'selected'}>Pay in full</option>${['Company','Han'].map(v=>`<option value="${v}" ${f.loan_from===v?'selected':''}>${LOAN_WORD[v]}</option>`).join('')}</select></div>
-        <div class="f-hanbox" ${f.loan_from?'':'style="display:none"'}><label>Loan amount (USD)</label>${numBox('f-loanamt',f.loan_amount_usd)}</div>
-        <div class="f-hanbox" ${f.loan_from?'':'style="display:none"'}><label>Monthly payment (USD)</label>${numBox('f-loanmon',f.loan_monthly_usd)}</div>
+        <div class="f-hanbox" ${f.loan_from?'':'style="display:none"'}><label>Loan amount (USD)</label>${numBox('f-loanamt',f.loan_amount_usd,{money:1})}</div>
+        <div class="f-hanbox" ${f.loan_from?'':'style="display:none"'}><label>Monthly payment (USD)</label>${numBox('f-loanmon',f.loan_monthly_usd,{money:1})}</div>
         <div class="f-hanbox" ${f.loan_from?'':'style="display:none"'}><label>End date</label><input id="f-loanend" type="date" value="${f.loan_end_date||''}"></div>
         ${finLoanOff(r)}
         <div style="grid-column:1/-1"><label>Remark</label><textarea id="f-remark" rows="2" placeholder="Anything worth knowing about this contract">${esc(f.finance_remark||'')}</textarea></div>
@@ -375,9 +375,9 @@ function openFinance(id){
     <div class="section sec-fin"><h4>Record a payment</h4>
       <div class="grid3">
         <div><label>Date</label><input id="p-date" type="date"></div>
-        <div><label>Amount (USD)</label>${numBox('p-amt','')}</div>
+        <div><label>Amount (USD)</label>${numBox('p-amt','',{money:1})}</div>
         <div><label>Note</label><input id="p-note" placeholder="Deposit, second instalment…"></div>
-        <div><label>Other fee (USD)</label>${numBox('p-fee','',{attrs:'placeholder="Only if there is one"'})}</div>
+        <div><label>Other fee (USD)</label>${numBox('p-fee','',{money:1,attrs:'placeholder="Only if there is one"'})}</div>
         <div style="grid-column:2/-1"><label>What the fee is for</label><input id="p-feenote" placeholder="Extra battery, longer cable run…"></div>
       </div>
       <div class="modal-actions"><button class="btn-sun" onclick="addPayment('${r.id}')">Add payment</button></div>
@@ -414,16 +414,16 @@ function openFinance(id){
       ${finExpOver(r)}
       ${r.expected.length?`<div class="tablewrap"><table class="table-compact"><thead><tr>
         <th style="width:120px">Expected on</th><th style="width:110px">Amount</th><th>Note</th>
-        ${ME.role==='admin'?'<th style="width:86px"></th>':''}</tr></thead><tbody>
-        ${r.expected.map(p=>`<tr>
+        ${ME.role==='admin'?'<th style="width:150px"></th>':''}</tr></thead><tbody>
+        ${r.expected.map(p=>`<tr id="exp-${p.id}">
           <td class="nowrap ${p.expected_on<localDay(new Date())?'overdue':''}">${fmtDate(p.expected_on)}</td>
           <td><b>${fmtMoney(p.amount_usd)}</b></td><td>${esc(p.note||'')}</td>
-          ${ME.role==='admin'?`<td><button class="btn-mini" onclick="deleteExpected('${p.id}')">Remove</button></td>`:''}
+          ${ME.role==='admin'?`<td class="nowrap" style="text-align:right"><button class="btn-mini" onclick="editExpected('${p.id}','${r.id}')">Edit</button> <button class="btn-mini" onclick="deleteExpected('${p.id}')">Remove</button></td>`:''}
         </tr>`).join('')}</tbody></table></div>`
         :'<p style="font-size:13px;color:var(--ink-soft);margin:6px 0">Nothing expected yet.</p>'}
       ${ME.role==='admin'?`<div class="grid3" style="margin-top:10px">
         <div><label>Expected on</label><input id="e-date" type="date"></div>
-        <div><label>Amount (USD)</label>${numBox('e-amt','')}</div>
+        <div><label>Amount (USD)</label>${numBox('e-amt','',{money:1})}</div>
         <div><label>Note</label><input id="e-note" placeholder="Second instalment…"></div>
       </div>
       <div class="modal-actions"><button class="btn-sun" onclick="addExpected('${r.id}')">Add expected payment</button></div>`:''}
@@ -648,6 +648,28 @@ async function addExpected(id){
     note:$('e-note').value.trim()||null,created_by:ME.id});
   if(error){toast('Could not add it. '+why(error));console.error(error);return;}
   toast('Expected payment added');closeLead();renderFinance();
+}
+/* the promise corrected in place (client, 30 Dec 2026): date, amount, note.
+   It keeps the moment it was first keyed in, so a payment made since still
+   comes off it (expStill). */
+function editExpected(eid,leadId){
+  const r=FINROWS.find(x=>x.id===leadId),p=r&&r.expected.find(x=>x.id===eid),tr=$('exp-'+eid);if(!p||!tr)return;
+  tr.classList.add('expedit');
+  tr.innerHTML=`<td colspan="4"><div class="grid3">
+      <div><label for="ee-date-${eid}">Expected on</label><input id="ee-date-${eid}" type="date" value="${esc(p.expected_on||'')}"></div>
+      <div><label for="ee-amt-${eid}">Amount (USD)</label>${numBox('ee-amt-'+eid,p.amount_usd,{money:1})}</div>
+      <div><label for="ee-note-${eid}">Note</label><input id="ee-note-${eid}" value="${esc(p.note||'')}"></div></div>
+    <div class="expbtns"><button class="btn-line" onclick="openFinance('${leadId}')">Cancel</button><button class="btn-sun" onclick="saveExpected('${eid}','${leadId}',this)">Save</button></div></td>`;
+  $('ee-amt-'+eid).focus();
+}
+async function saveExpected(eid,leadId,btn){
+  const on=$('ee-date-'+eid).value,amt=Number(normNum($('ee-amt-'+eid).value));
+  if(!on){needField('ee-date-'+eid,'Pick the date it is expected');return;}
+  if(!(amt>0)){needField('ee-amt-'+eid,'Enter the amount');return;}
+  btn.disabled=true;
+  const {data,error}=await sb.from('lead_expected_payments').update({expected_on:on,amount_usd:amt,note:$('ee-note-'+eid).value.trim()||null}).eq('id',eid).select('id');
+  if(error||!data||!data.length){btn.disabled=false;toast('Could not save it. '+(error?why(error):'Only admin can change it.'));return;}
+  toast('Expected payment saved');await renderFinance();openFinance(leadId);
 }
 async function deleteExpected(eid){
   if(!confirm('Remove this expected payment?'))return;

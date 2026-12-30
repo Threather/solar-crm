@@ -479,13 +479,13 @@ async function qdocSave(w,update){
     const {data,error}=await sb.from('quotation_docs').insert({quotation_id:w.__qid,lang:w.__lang||'km',label:'A',
       sheet_html:html,total_usd:total,created_by:ME.id}).select('id').single();
     if(error){w.alert('Could not save. '+why(error));return;}
-    qdocBind(w,w.__qid,w.__lang,data.id,'A');w.alert('Saved');qdocsFill();return;
+    qdocBind(w,w.__qid,w.__lang,data.id,'A');w.alert('Saved');qdocsFill();quotTotalSaved(w.__qid,total);return;
   }
   if(update&&w.__docId){
     const {data,error}=await sb.from('quotation_docs').update({sheet_html:html,total_usd:total,updated_at:new Date().toISOString()})
       .eq('id',w.__docId).select('id');
     if(error||!data||!data.length){w.alert('Could not save. '+(error?why(error):'Only the person who made this copy, the manager or admin can change it.'));return;}
-    w.alert('Saved');qdocsFill();return;
+    w.alert('Saved');qdocsFill();quotTotalSaved(w.__qid,total);return;
   }
   /* Save as new copy makes a real quotation (Kevin, 21 Oct 2026): the same
      system as the one it came from, the price on this sheet, released today

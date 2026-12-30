@@ -7,7 +7,7 @@
    card (client, 2 Nov 2026); same rows as the Targets screen, for MKMONTH */
 let MKMONTH=null;
 const mkBox=(metric,v,int)=>ME.role!=='admin'?null
-  :numBox('mk-'+metric,v,{attrs:`class="mkin" placeholder="—" onchange="mkSave('${metric}',this)"`},int);
+  :numBox('mk-'+metric,v,{money:1,attrs:`class="mkin" placeholder="—" onchange="mkSave('${metric}',this)"`},int);
 async function mkSave(metric,el){
   const raw=el.value.trim();
   const {error}=await sb.from('targets').delete()
@@ -219,7 +219,7 @@ async function renderMktReport(){
     return [c,sub||'(no sub-channel)'];};
   const dsNames=STAFF.filter(x=>['sales','manager'].includes(x.role)&&x.is_active&&!x.sales_off).map(x=>x.full_name).concat(['Han']);
   const SKEL=[['Digital_Marketing','Facebook','Messenger'],['Digital_Marketing','Facebook','Telegram'],['Digital_Marketing','Tik Tok'],
-    ['Digital_Marketing','Instagram'],['Digital_Marketing','Call'],['Digital_Marketing','Website','Website - Call'],['Digital_Marketing','Website','Website - Telegram'],['Offline_Marketing','Ground Activation'],
+    ['Digital_Marketing','Instagram'],['Digital_Marketing','Call'],['Digital_Marketing','Website','Website - Call'],['Digital_Marketing','Website','Website - Telegram'],['Offline_Marketing','Ground Activation'],['Offline_Marketing','Walk-In'],
     ...dsNames.map(n=>['Direct_Sales',n]),['Third_Party','Staff'],
     ['Third_Party','Non-Staff','Agent'],['Third_Party','Non-Staff','One-Time Referral'],['Third_Party','Customer to Customer']];
   const root={kids:[],by:{}};

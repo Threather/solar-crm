@@ -70,7 +70,7 @@ function bulkDraw(i,r){
     <td><input id="bname-${i}" value="${esc(r.name||'')}" onpaste="bulkPaste(event,${i})" onkeydown="bulkKey(event,${i})"></td>
     <td><input id="bphone-${i}" value="${esc(r.phone||'')}" onkeydown="bulkKey(event,${i})"></td>
     <td>${sel('ctype',CUSTOMER_TYPES,r.ctype,false,false)}</td>
-    <td>${numBox('bbill-'+i,r.bill)}</td>
+    <td>${numBox('bbill-'+i,r.bill,{money:1})}</td>
     <td>${sel('chan',Object.keys(CHANNELS),r.chan,true,false)}</td>
     <td>${sel('sub',subChanOf(r.chan),r.sub,true)}</td>
     <td>${agent?sel('agent',AGENTS,r.agent):'<span class="quiet">—</span>'}</td>

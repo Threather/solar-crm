@@ -45,11 +45,11 @@ async function renderTargets(){
     <div class="homegrid">
       ${repPanel('Company',`<div class="grid2">
         <div><label>Lead target, raw leads</label>
-          ${numBox('tg-leads',num(tg.company.leads),{attrs:'placeholder="700"'},true)}</div>
+          ${numBox('tg-leads',num(tg.company.leads),{money:1,attrs:'placeholder="700"'},true)}</div>
         <div><label>Marketing budget (USD)</label>
-          ${numBox('tg-spend',num(tg.company.spend),{attrs:'placeholder="200"'})}</div>
+          ${numBox('tg-spend',num(tg.company.spend),{money:1,attrs:'placeholder="200"'})}</div>
         <div><label>Marketing spent (USD)</label>
-          ${numBox('tg-spent',num(tg.company.spend_actual),{attrs:'placeholder="0"'})}</div>
+          ${numBox('tg-spent',num(tg.company.spend_actual),{money:1,attrs:'placeholder="0"'})}</div>
       </div>
       <div class="modal-actions"><button class="btn-sun" onclick="saveTargets()">Save targets</button></div>`,true)}
     </div>
@@ -79,7 +79,7 @@ async function renderTargets(){
       <tr>
         <td><b>${esc(p.full_name)}</b><span class="days">${esc(p.staff_id||'')}</span></td>
         <td>${esc(p.role)}</td>
-        <td>${numBox('tg-p-'+p.id,num(tg.person[p.id]?.collection),{attrs:'placeholder="0"'})}</td>
+        <td>${numBox('tg-p-'+p.id,num(tg.person[p.id]?.collection),{money:1,attrs:'placeholder="0"'})}</td>
       </tr>`).join('')+`</tbody>
       <tfoot><tr><td><b>Team total</b></td><td></td>
         <td><b>${fmtMoney(teamTotal)}</b></td></tr></tfoot>

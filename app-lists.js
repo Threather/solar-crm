@@ -26,8 +26,10 @@ async function renderLists(){
     $('main').innerHTML=`<h2 style="margin-bottom:14px">Lists</h2><div class="lslayout">${lsNav()}<div class="lscard wide" id="prodcard"></div></div>`;
     return renderProducts();
   }
+  const here=stillHere();
   const {data,error}=await sb.from('vocabularies')
     .select('*').eq('list_key',LISTKEY).order('sort_order');
+  if(!here())return;
   if(error){
     $('main').innerHTML=blank('Could not load the lists',why(error));return;}
   LISTROWS=data||[];
@@ -36,6 +38,7 @@ async function renderLists(){
   if(LISTKEY==='agent'){const r=await sb.from('agent_details').select('*');(r.data||[]).forEach(x=>AD[x.name]=x);}
   const isEdc=LISTKEY==='edc_branch';
   if(isEdc)await edcLoadPins();
+  if(!here())return;
   const meta=VOCAB_LISTS.find(l=>l[0]===LISTKEY)||[];
   const live=LISTROWS.filter(r=>r.is_active).length, off=LISTROWS.length-live;
   const extra=LISTKEY==='install_team'?'<th>Team members</th>':LISTKEY==='agent'?'<th>Phone · Contract signed</th><th>Bank</th>':isEdc?'<th>Contact person · Phone number</th><th>Map</th>':'';
@@ -180,8 +183,10 @@ async function agentRename(id){
    New lead and the lead window, and Automatic gives them new leads. Switched
    off (left, or on leave): out of both; the leads they hold stay theirs. */
 async function renderSalesTeam(){
+  const here=stillHere();
   const [pr,lr]=await Promise.all([sb.from('profiles').select('id,full_name,role,is_active,sales_off').in('role',['sales','manager']).eq('is_active',true).order('full_name'),
     fetchLeads(q=>q)]);
+  if(!here())return;
   if(pr.error){$('main').innerHTML=blank('Could not load the team',why(pr.error));return;}
   const open=id=>lr.filter(l=>l.assigned_to===id&&!TERMINAL.includes(l.stage_code)).length;
   $('main').innerHTML=`<h2 style="margin-bottom:14px">Lists</h2><div class="lslayout">${lsNav()}<div class="lscard">

@@ -100,7 +100,8 @@ async function renderSalesReport(){
     repByIds(()=>sb.from('quotations').select('id,lead_id,price_usd,created_at,quote_type').order('created_at').order('id'),ids),
     repByIds(()=>sb.from('lead_financials').select('lead_id,final_sale_usd').order('lead_id'),ids),
     repByIds(()=>sb.from('lead_payments').select('lead_id,amount_usd,other_fee_usd,paid_on,count_month').order('id'),ids),
-    repByIds(()=>sb.from('lead_finance').select('lead_id,contract_total_usd,follow_up_date,interest_usd,vat_usd,loan_from,closed_usd').order('lead_id'),ids)
+    repByIds(()=>sb.from('lead_finance').select('lead_id,contract_total_usd,follow_up_date,interest_usd,vat_usd,loan_from,closed_usd').order('lead_id'),ids),
+    loadQNet()
   ]);
 
   const byId={}; rows.forEach(l=>byId[l.id]=l);

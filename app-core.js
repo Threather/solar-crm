@@ -73,7 +73,7 @@ const CHANNELS = {
   'Digital_Marketing': ['Facebook - Messenger','Facebook - Telegram','Tik Tok','Instagram','Call','Website - Call','Website - Telegram'],  /* Website: client, 18 Dec 2026 */
   'Third_Party':       ['Staff','Agent','One-Time Referral','Customer to Customer'],  /* Customer to Customer: client, 17 Dec 2026 */
   'Direct_Sales':      [],   /* filled from the active sales staff at render time */
-  'Offline_Marketing': ['Ground Activation']
+  'Offline_Marketing': ['Ground Activation','Walk-In']  /* Walk-In: client, 30 Dec 2026 */
   /* Existing Customer removed (client, 8 Dec 2026): a repeat deal takes the
      channel of the customer's first deal, or Third Party when somebody
      referred them back. parent_lead_id and the -2 ref still say it is a repeat. */
@@ -152,7 +152,10 @@ function normNum(v,opt){
   return out;
 }
 /* bound to oninput: fold what was typed and keep the caret at the end */
-function numIn(el,int){
+function numIn(el,int,money){
+  /* a money box takes no comma at all: 5,500 used to be read as 5.5 (Kevin,
+     30 Dec 2026). The key does nothing and the message says what to type. */
+  if(money&&el.value.includes(',')){el.value=el.value.replace(/,/g,'');toast('Type numbers only, for example 5500');}
   const clean=normNum(el.value,{int:int});
   if(clean!==el.value)el.value=clean;
   return clean;
@@ -161,7 +164,7 @@ function numIn(el,int){
 const numBox=(id,value,extra,int)=>
   `<input id="${id}" type="text" inputmode="${int?'numeric':'decimal'}" `
   +`value="${value==null||value===''?'':esc(String(value))}" `
-  +`oninput="numIn(this,${int?'true':'false'})${extra&&extra.then?';'+extra.then:''}" `
+  +`oninput="numIn(this,${int?'true':'false'}${extra&&extra.money?',true':''})${extra&&extra.then?';'+extra.then:''}" `
   +`${extra&&extra.attrs?extra.attrs:''}>`;
 const fmtMoney=v=>v==null||v===''?'—':'$'+Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
 const fmtDate=d=>d?new Date(d).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'—';
@@ -178,7 +181,7 @@ const AUTO_NOTES=[
   /^Lead created$/i,
   /^Quotation (released|deleted):/i,
   /^Lead specification and sale value set from the .* quotation$/i,
-  /^Sale value set to .* quotation$/i,
+  /^Sale value (set to|kept at) \$/i,
   /^(Balance closed|Balance opened again|Loan marked paid off|Loan paid off undone)/i,
   /^Expansion of .* for the same customer$/i,
   /^A new deal was opened for this customer$/i,
@@ -341,7 +344,18 @@ const qTypeName=q=>(QUOTE_TYPES.find(t=>t[0]===qType(q))||QUOTE_TYPES[0])[1];
 const qNewest=qs=>qs.reduce((a,q)=>!a||String(q.created_at||'')>String(a.created_at||'')?q:a,null);
 const quotLatest=qs=>QUOTE_TYPES.map(([t])=>qNewest((qs||[]).filter(q=>qType(q)===t))).filter(Boolean);
 const quotPicks=(l,qs)=>quotLatest(qs).map(n=>(qs||[]).find(q=>q.id===(l||{})[QUOTE_COL[qType(n)]])||n);
-const quotSum=qs=>Math.round(qs.reduce((a,q)=>a+Number(q.price_usd||0),0)*100)/100;
+/* what the customer pays on a quotation: its saved sheet's total after the
+   discount lines, or its price when nothing came off (client, 30 Dec 2026).
+   Use this one, the card, Quoted value and the reports all read qNet. */
+let QNET={};
+const qNet=q=>{if(q._net!=null)return q._net;const p=Number(q.price_usd||0),t=QNET[q.id];return t>0&&t<p-0.05?t:p;};
+const qnetMap=rows=>{const m={};(rows||[]).slice().sort((a,b)=>String(a.updated_at||'').localeCompare(String(b.updated_at||'')))
+  .forEach(d=>{if(Number(d.total_usd)>0)m[d.quotation_id]=Number(d.total_usd);});return m;};
+async function loadQNet(){
+  try{QNET=qnetMap(await fetchAll(()=>sb.from('quotation_docs').select('id,quotation_id,total_usd,updated_at').eq('label','A').order('id')));}
+  catch(e){console.error('quotation totals',e);}
+}
+const quotSum=qs=>Math.round(qs.reduce((a,q)=>a+qNet(q),0)*100)/100;
 /* the balance admin closed on a deal (25 Dec 2026): money that will not come.
    Never more than is owed, so a late payment or an undo cannot double it. */
 const closedNow=(f,left)=>Math.min(Number((f&&f.closed_usd)||0),Math.max(0,left));
@@ -908,6 +922,9 @@ async function loadProducts(){
    #main when they land - so leaving a report half-loaded, or clicking
    Management then Marketing, could leave you looking at the one you left. */
 let NAVGEN=0;
+/* a render that waits on anything but fetchAll asks this before it draws, or
+   it paints over the page the person has gone to (30 Dec 2026) */
+const stillHere=()=>{const g=NAVGEN;return ()=>g===NAVGEN;};
 const abandoned=()=>new Promise(()=>{});
 /* What has been read, kept for a minute. Moving between screens used to
    download all 2,832 leads again each time. A cached read is used only while

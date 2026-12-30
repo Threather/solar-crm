@@ -2,7 +2,9 @@
 async function renderUsers(){
   if(ME.role!=='admin'){
     $('main').innerHTML=blank('Users are admin only','Ask an admin to add or change an account.');return;}
+  const here=stillHere();
   const {data:users}=await sb.from('profiles').select('*').order('created_at');
+  if(!here())return;
   LOGUSERS=users||[];
   /* three tabs (4 Dec 2026): the accounts, who logged in, what they changed */
   const tabs=`<div class="scope" role="group" aria-label="View" style="margin-bottom:14px">${[['users','Users'],['login','Login history'],['activity','Activity']]
@@ -14,6 +16,7 @@ async function renderUsers(){
   /* the latest login row per person: one small read each, all at once */
   const seen={};await Promise.all((users||[]).map(u=>sb.from('login_log').select('at').eq('user_id',u.id)
     .order('at',{ascending:false}).limit(1).then(r=>{if(r.data&&r.data[0])seen[u.id]=r.data[0].at;},()=>{})));
+  if(!here())return;
   $('main').innerHTML=`
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px"><h2 style="margin:0">Users</h2><span class="spacer" style="flex:1"></span><button class="btn-line" onclick="exportEverything()">Export everything</button></div>${tabs}
     <div class="hint"><b>Adding a new user is a two-step job:</b><br>
@@ -191,6 +194,7 @@ async function exportEverything(){
     safe(all('lead_expected_payments')),safe(all('quotations')),safe(all('lead_activities')),safe(all('after_sales')),
     safe(all('profiles')),safe(all('vocabularies')),safe(all('products')),safe(all('agent_details','name')),
     safe(all('targets')),safe(all('incentive_settings')),safe(all('incentive_locks','month'))]);
+  await loadQNet();
   const who={};profs.forEach(p=>who[p.id]=p.full_name);
   const L={};leads.forEach(l=>L[l.id]=l);
   const nice=k=>k.replace(/_usd$/,' (USD)').replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
@@ -214,8 +218,8 @@ async function exportEverything(){
   pays.forEach(p=>push(p.paid_on,'Payment',p.lead_id,p.created_by,Number(p.amount_usd||0),
     [p.note,p.other_fee_usd?('Fee '+p.other_fee_usd+(p.other_fee_note?' '+p.other_fee_note:'')):'',p.count_month?('Counted in '+String(p.count_month).slice(0,7)):''].filter(Boolean).join(' · ')));
   exp.forEach(p=>push(p.expected_on,'Promised payment',p.lead_id,p.created_by,Number(p.amount_usd||0),p.note));
-  quots.forEach(q=>push(q.released_date||q.created_at,'Quotation',q.lead_id,q.provided_by,Number(q.price_usd||0),
-    [qTypeName(q),q.system_type,q.ampere_phase,q.panel_pcs!=null?q.panel_pcs+' pcs '+(q.panel_brand||'')+(q.panel_watt?' '+q.panel_watt+'W':''):'',
+  quots.forEach(q=>push(q.released_date||q.created_at,'Quotation',q.lead_id,q.provided_by,qNet(q),
+    [qTypeName(q),qNet(q)<Number(q.price_usd)?'before discount '+fmtMoney(q.price_usd):'',q.system_type,q.ampere_phase,q.panel_pcs!=null?q.panel_pcs+' pcs '+(q.panel_brand||'')+(q.panel_watt?' '+q.panel_watt+'W':''):'',
      q.inverter_brand?(q.inverter_pcs||1)+' x '+q.inverter_brand+' '+(q.inverter_kw||'')+'kW':'',
      q.battery_brand?q.battery_brand+' '+(q.battery_kwh||'')+'kWh':'',q.note].filter(Boolean).join(' · ')));
   acts.forEach(a=>{const stage=a.activity_type==='stage_change';

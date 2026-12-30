@@ -44,9 +44,9 @@ function exportLeads(){
      before or after a quotation, and both remarks - so a filtered list (Type
      Close Lost, Lost Sept 2026) comes out as the same rows (29 Sep 2026) */
   if(LEADSCOPE==='lost'){
-    downloadCSV('lost-leads',['Lead date','Ref ID','Customer','Description','Phone','Customer type','Deal type','Channel','Sub-channel','Referred by',
+    downloadCSV('lost-leads',['Lead date','Ref ID','Customer','Description','Phone','Customer type','Deal type','New / Existing','Channel','Sub-channel','Referred by',
       'Sale engineer','Type','Lost date','Quotation','Remark','Revised remark','Latest remark date','Latest remark'],
-      filteredLeads().map(l=>[l.lead_date||localDay(l.created_at),l.ref_id,l.customer_name,l.lead_description,l.phone,l.customer_type,dealWord(l),
+      filteredLeads().map(l=>[l.lead_date||localDay(l.created_at),l.ref_id,l.customer_name,l.lead_description,l.phone,l.customer_type,dealWord(l),isExisting(l)?'Existing':'New',
         l.lead_channel,l.lead_sub_channel,refWho(l),staffName(l.assigned_to),lostType(l),localDay(l.stage_entered_at),
         QUOTE_STAGE_TEXT[quoteStage(l,!!l.last_quot)],l.lost_note,l.lost_note_revised,
         remarkDate(l.last_remark),l.last_remark?.note]));
@@ -58,7 +58,7 @@ function exportLeads(){
   const rpt=LEADSCOPE==='repeat';
   const rows=filteredLeads().map(l=>[
     l.lead_date||localDay(l.created_at),l.ref_id,...(rpt?[firstDeal(l)?.ref_id||'']:[]),l.customer_name,l.lead_description,l.phone,l.customer_type,l.won_wait?WAIT_LABEL:stageName(l.stage_code),
-    l.stage_code===WON?localDay(l.stage_entered_at):'',dealWord(l),
+    l.stage_code===WON?localDay(l.stage_entered_at):'',dealWord(l),isExisting(l)?'Existing':'New',
     l.lead_channel,l.lead_sub_channel,refWho(l),l.event_name,l.event_date,
     l.site_address,l.commune,l.district,l.province||l.city_province,l.site_type,
     l.monthly_bill_usd,staffName(l.assigned_to),
@@ -77,7 +77,7 @@ function exportLeads(){
     staffName(l.created_by),localDay(l.created_at),
     remarkDate(l.last_remark),l.last_remark?.note]);
   downloadCSV(LEADSCOPE==='won'?'won-deals':LEADSCOPE==='lost'?'lost-leads':LEADSCOPE==='all'?'all-leads':rpt?'existing-customers':'leads',
-    ['Lead date','Ref ID',...(rpt?['First deal']:[]),'Customer','Description','Phone','Customer type','Stage','Close Won date','Deal type',
+    ['Lead date','Ref ID',...(rpt?['First deal']:[]),'Customer','Description','Phone','Customer type','Stage','Close Won date','Deal type','New / Existing',
     'Channel','Sub-channel','Referred by','Event name','Event date',
     'Address','Commune','District','Province','Type of site',
     'Monthly bill (USD)','Sale engineer',
@@ -97,12 +97,12 @@ function exportQuots(){
   downloadCSV('quotations',['Ref ID','Customer','Type','Address','Commune','District','Province','System type','Ampere & phase',
     'Roof type','Panel brand','Panel watt','Panel pcs','Panel kWp',
     'Inverter brand','Inverter kW each','Inverter pcs','Inverter total kW',
-    'Battery brand','Battery kWh','Price (USD)','Released','By'],
+    'Battery brand','Battery kWh','Price (USD)','After discount (USD)','Released','By'],
     filteredQuots().map(q=>[q.leads?.ref_id,q.leads?.customer_name,qTypeName(q),q.leads?.site_address,q.leads?.commune,q.leads?.district,q.leads?.province||q.leads?.city_province,q.system_type,q.ampere_phase,
       q.roof_type,q.panel_brand,q.panel_watt,q.panel_pcs,q.panel_kwp,
       q.inverter_brand,q.inverter_kw,q.inverter_pcs,q.inverter_kw_total,
       q.battery_brand,q.battery_kwh,
-      q.price_usd,q.released_date?localDay(q.released_date):'',staffName(q.provided_by)]));
+      q.price_usd,qNet(q),q.released_date?localDay(q.released_date):'',staffName(q.provided_by)]));
 }
 
 
@@ -1127,8 +1127,8 @@ async function renderQuots(){
   /* name the foreign key: since leads.chosen_quotation_id was added there are
      two relationships between these tables, and an unqualified embed is
      ambiguous (PGRST201). This one is the quotation's own lead. */
-  const {data:quots,error}=await rowsOf(()=>sb.from('quotations')
-    .select('*, leads!quotations_lead_id_fkey(ref_id, customer_name, site_address, commune, district, province, city_province)').order('created_at',{ascending:false}).order('id'));
+  const [{data:quots,error}]=await Promise.all([rowsOf(()=>sb.from('quotations')
+    .select('*, leads!quotations_lead_id_fkey(ref_id, customer_name, site_address, commune, district, province, city_province)').order('created_at',{ascending:false}).order('id')),loadQNet()]);
   if(error){$('main').innerHTML=blank('Could not load quotations','Check your connection and refresh. If it keeps happening, tell your admin.');return;}
   QUOTS=quots||[];
   /* only offer months that actually have quotations, newest first */
@@ -1212,7 +1212,7 @@ function drawQuots(){
       <td class="qplace">${esc(q.leads?.commune||'')||dash}</td>
       <td>${esc(q.system_type||'')||dash}<span class="days">${esc(q.ampere_phase||'')}</span></td>
       <td class="qpkg">${pkg(q)}</td>
-      <td class="num"><b>${fmtMoney(q.price_usd)}</b></td>
+      <td class="num"><b>${fmtMoney(qNet(q))}</b>${qNet(q)<Number(q.price_usd)?`<span class="days">was ${fmtMoney(q.price_usd)}</span>`:''}</td>
       <td>${fmtDate(q.released_date)}</td>
       <td>${esc(staffName(q.provided_by))}</td>
       <td class="qdocs"><button class="btn-line qdoc" onclick="printQuote('${q.id}',null,'km')">ខ្មែរ</button><button class="btn-line qdoc" onclick="printQuote('${q.id}',null,'en')">EN</button></td></tr>`).join('')+`</tbody></table>`+pg;
